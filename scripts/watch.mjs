@@ -845,6 +845,37 @@ for (;;) {
     heartbeat('watch', { queue: Array.isArray(queue) ? queue.length : null });
     const r = await checkAndEnqueue();
     lastCheckAt = Date.now();
+
+    // ---------- ①b 补沉淀复查（2026-12-10）----------
+    //   为什么放这里而不是 collect.mjs：collect 只在**有帖要处理时**才被调起，
+    //   队列空时根本不跑 → 钩子形同不存在（实测 lastCatchupAt 一直为空）。
+    //   这里在「每轮检查」里判一次闸，按 catchup.everyMinutes 节流。
+    //   ⚠️ 只写答疑库、绝不发评论 → 评论数只因玩家发言而变，不会自我循环。
+    try {
+      const { runDigestCatchup, shouldCatchup } = await import('./lib/digest-catchup.mjs');
+      const { loadUsage, saveUsage } = await import('./lib/usage.mjs');
+      const usageNow = await loadUsage(config.paths.usageFile);
+      const everyMin = Number(config.catchup?.everyMinutes ?? 60);
+      if (config.catchup?.enabled !== false && shouldCatchup(usageNow, { everyMinutes: everyMin })) {
+        const { openPostDb } = await import('./lib/post-records.mjs');
+        const { loadQaLibrary } = await import('./lib/qa.mjs');
+        const cr = await runDigestCatchup({
+          config,
+          db: openPostDb(config),
+          state: r?.state || null,
+          qa: await loadQaLibrary(config.paths.qaFile),
+          usage: usageNow,
+          log: console.log,
+          dryRun: false,
+          limit: Number(config.catchup?.maxPerRun ?? 10),
+        });
+        usageNow.lastCatchupAt = new Date().toISOString();
+        await saveUsage(config.paths.usageFile, usageNow);
+        console.log(`  [补沉淀] 复查 ${cr.candidates} 条候选（评论增长 ${cr.grew}）→ 新沉淀 ${cr.added} 条`);
+      }
+    } catch (e) {
+      console.log(`  [补沉淀] 失败（${e.message}）→ 跳过`);
+    }
     // 📉 场景收敛（跨帖）：冷却 → 该场景的帖子全踢出；降权 → 只留最新一条
     //    踢掉的写进独立凭据文件 → 解禁前不再入队
     if (r?.state && config.sceneFeedback?.enabled !== false) {
