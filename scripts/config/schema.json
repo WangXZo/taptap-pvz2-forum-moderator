@@ -707,6 +707,41 @@
         }
       }
     },
+    "catchup": {
+      "label": "补沉淀复查",
+      "fields": {
+        "enabled": {
+          "type": "boolean",
+          "default": true,
+          "label": "启用补沉淀复查",
+          "description": "关闭后不再自动补沉淀「评论晚到」的答案，只能手动跑 scripts/digest-catchup.mjs"
+        },
+        "everyMinutes": {
+          "type": "number",
+          "default": 60,
+          "min": 5,
+          "max": 1440,
+          "label": "复查间隔（分钟）",
+          "description": "默认 60。每帖最多 1 次读 + 可能 1 次拉评论"
+        },
+        "maxPerRun": {
+          "type": "number",
+          "default": 10,
+          "min": 1,
+          "max": 50,
+          "label": "每轮最多查几条",
+          "description": "默认 10。防止一轮把接口打爆（WAF 敏感）"
+        },
+        "maxAgeDays": {
+          "type": "number",
+          "default": 7,
+          "min": 0,
+          "max": 90,
+          "label": "只看最近几天的帖",
+          "description": "默认 7。更老的帖不再补（历史不回填，除非手动指定 id）"
+        }
+      }
+    },
     "codeMatch": {
       "label": "天宫码撮合",
       "fields": {

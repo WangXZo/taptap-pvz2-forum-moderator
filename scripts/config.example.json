@@ -117,6 +117,13 @@
     "timeoutMs": 90000,
     "note": "★ 2026-12-08（v8 K12/V8-7）第二取数源：与 websearch **并行**跑，任一拿到答案都进参考资料（同为二手信息，50% 置信度；冲突不聚合、都交给 LLM 综合）。依赖 taptap-ai skill（未装则静默跳过）；没登录会返回引导提示、不算错误。⚠️ allowAsk 控制是否**发问**（ask 会在 TapTap AI 侧真实新建一条会话，本 skill 尚无删除接口）→ 每帖 1 次（靠 24h 去重）+ 每轮上限 askMaxPerRound。开关完全由本配置决定"
   },
+  "catchup": {
+    "enabled": true,
+    "everyMinutes": 60,
+    "maxPerRun": 10,
+    "maxAgeDays": 7,
+    "note": "★ 2026-12-10（大哥：「Skill 流程里处理不了吗？」）：「他人已回复 → 沉淀」只在处理那一帖的瞬间有效；评论晚到（首处理时 0 条 → 之后才有人答）就永远补不上 —— 因为入队判据里没有「评论数变了」，而 no_need 又是终态。本通道只补沉淀、**绝不发评论**，所以不会自我循环。"
+  },
   "codeMatch": {
     "enabled": true,
     "shareWindowMinutes": 5,

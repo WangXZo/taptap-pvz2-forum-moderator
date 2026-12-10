@@ -33,6 +33,11 @@
 //        --question "买了塔黄无尽用什么好"
 
 import { readFile, writeFile, copyFile, stat } from 'node:fs/promises';
+// ★ 2026-12-10 修：`submit` 写盘成功后要打印路径，用了 `join(dir, name)` 但**从没 import 过**
+//   → 每条新条目都会在「已写入」这一步抛 `ReferenceError: join is not defined`。
+//   文件其实已经写好了（崩在写之后），所以症状是「报错但条目在库里」——最容易被误判成没写成功、
+//   然后重跑一次变成重复条目。
+import { join } from 'node:path';
 import { loadConfig, expand } from './lib/paths.mjs';
 import { listComments } from './lib/http.mjs';
 import { buildQaEntry } from './lib/summarize.mjs';

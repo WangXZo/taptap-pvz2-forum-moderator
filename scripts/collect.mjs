@@ -582,6 +582,64 @@ export async function runOnce({
     }
   }
 
+  // ---------- 0a. 补沉淀复查（2026-12-10）----------
+  //   修的是这条断链：「他人已回复 → 沉淀」只在**处理那一帖的瞬间**有效，
+  //   评论晚到（12:36 判 no_need，12:56 才有人答）就永远补不上 —— 详见 lib/digest-catchup.mjs。
+  //   ⚠️ 本块**只写答疑库、绝不发评论** → 评论数只会因玩家发言而变，不可能自我循环。
+  if (config.catchup?.enabled !== false) {
+    try {
+      const { runDigestCatchup, shouldCatchup } = await import('./lib/digest-catchup.mjs');
+      if (shouldCatchup(usage, { everyMinutes: Number(config.catchup?.everyMinutes ?? 60) })) {
+        // typeof 守卫：这一段所在的函数作用域不保证有 state，没有就传 null（只少了 learnedQa 标记）
+        const stCatchup = typeof state !== 'undefined' && state ? state : null;
+        const cr = await runDigestCatchup({
+          config,
+          db: postDb,
+          state: stCatchup,
+          qa,
+          usage,
+          log,
+          dryRun: false,
+          limit: Number(config.catchup?.maxPerRun ?? 10),
+        });
+        usage.lastCatchupAt = new Date().toISOString();
+        await saveUsage(config.paths.usageFile, usage);
+        if (cr.added) log(`  [补沉淀] 复查 ${cr.candidates} 条候选 → 新沉淀 ${cr.added} 条`);
+      }
+    } catch (e) {
+      log(`  [补沉淀] 失败（${e.message}）→ 跳过`);
+    }
+  }
+
+  // ---------- 0a. 补沉淀复查（2026-12-10）----------
+  //   修的是这条断链：「他人已回复 → 沉淀」只在**处理那一帖的瞬间**有效，
+  //   评论晚到（12:36 判 no_need，12:56 才有人答）就永远补不上 —— 详见 lib/digest-catchup.mjs。
+  //   ⚠️ 本块**只写答疑库、绝不发评论** → 评论数只会因玩家发言而变，不可能自我循环。
+  if (config.catchup?.enabled !== false) {
+    try {
+      const { runDigestCatchup, shouldCatchup } = await import('./lib/digest-catchup.mjs');
+      if (shouldCatchup(usage, { everyMinutes: Number(config.catchup?.everyMinutes ?? 60) })) {
+        // typeof 守卫：本函数作用域不保证有 state，没有就传 null（只少一个 learnedQa 标记）
+        const stCatchup = typeof state !== 'undefined' && state ? state : null;
+        const cr = await runDigestCatchup({
+          config,
+          db: postDb,
+          state: stCatchup,
+          qa,
+          usage,
+          log,
+          dryRun: false,
+          limit: Number(config.catchup?.maxPerRun ?? 10),
+        });
+        usage.lastCatchupAt = new Date().toISOString();
+        await saveUsage(config.paths.usageFile, usage);
+        if (cr.added) log(`  [补沉淀] 复查 ${cr.candidates} 条候选 → 新沉淀 ${cr.added} 条`);
+      }
+    } catch (e) {
+      log(`  [补沉淀] 失败（${e.message}）→ 跳过`);
+    }
+  }
+
   // ---------- 0. 每天整理一次（2026-11-02：从「每月 1~5 号」改成每天） ----------
   //  ① 答疑库条目：30 天没被引用 → 冷数据 Markdown（人能看、能手拷回来）
   //  ② 帖子：**按帖子维度**的冷热分离 → 冷数据进向量库（见 lib/cold-store.mjs）

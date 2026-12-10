@@ -194,6 +194,7 @@ schema 默认值  <  scripts/config.json  <  scripts/config.local.json  <  环�
 | 联网补答 | `websearch.timeoutMs` | `integer` | `60000` | ≥ 1000，≤ 300000 | 超时(ms) |
 | 日志 | `logging.fileSink` | `boolean` | `true` | — | ★ 2026-12-08（P1-13）：开启后由程序**自己** append 到 logs\<name>.log（同步写、超 5MB 轮转 .1），不再依赖启动器的 stdout 重定向 —— 实测那条路会建了文件却一直 0 字节。⚠️ 开启后启动器不要再加 -RedirectStandardOutput（会重复写） |
 | TapTap-AI 第二取数源 | `taptapAi.enabled` | `boolean` | `true` | — | ★ 2026-12-08（v8 K12/V8-7）：与 websearch **并行**跑，任一拿到答案都进参考资料（同为二手信息、50% 置信度；冲突不聚合，都交 LLM 综合）。依赖 taptap-ai skill，未装则静默跳过；没登录会返回引导提示、不算错误 |
+| 补沉淀复查 | `catchup.enabled` | `boolean` | `true` | — | ★ 2026-12-10：把「评论晚到」的答案补沉淀进答疑库（**只写库、绝不发评论**，所以不会自我循环）。关掉后只能手动跑 `scripts/digest-catchup.mjs` |
 | TapTap-AI 第二取数源 | `taptapAi.allowAsk` | `boolean` | `true` | — | ⚠️ ask 会在 TapTap AI 侧**真实新建一条会话**（本 skill 尚无删除接口）→ 关掉就只做只读取数、不发问 |
 | TapTap-AI 第二取数源 | `taptapAi.askMaxPerRound` | `integer` | `2` | ≥ 0，≤ 20 | 每帖最多 1 次（靠 24h 去重保证），再加这一层每轮总量限制。0 = 本轮不发问 |
 | TapTap-AI 第二取数源 | `taptapAi.timeoutMs` | `integer` | `90000` | ≥ 5000，≤ 300000 | 流式读取上限；到点保留已收到的部分，并标记 timedOut |
@@ -806,6 +807,21 @@ config.json 的**顶层**标量（这一组的字段不带前缀，直接就是�
 - **`taptapAi.timeoutMs`** — 发问超时(ms)
   流式读取上限；到点保留已收到的部分，并标记 timedOut
   默认 `90000`
+
+### 补沉淀复查 · `catchup`
+
+- **`catchup.enabled`** — 启用补沉淀复查
+  ★ 2026-12-10：守护进程的「他人已回复 → 沉淀」只在**处理那一帖的瞬间**有效；评论晚到（首处理 0 条 → 之后才有人答）就永远补不上（入队判据里没有「评论数变了」，`no_need` 又是终态）。本通道只补沉淀、**绝不发评论**
+  默认 `true`
+- **`catchup.everyMinutes`** — 复查间隔(分钟)
+  默认 `60`
+- **`catchup.maxPerRun`** — 每轮最多查几条
+  每帖最多 1 次读 + 可能 1 次拉评论；防止一轮打爆接口（WAF 敏感）
+  默认 `10`
+- **`catchup.maxAgeDays`** — 只看最近几天的帖
+  更老的帖不再补（历史不回填，除非手动 `node scripts/digest-catchup.mjs --post <id> --apply`）
+  默认 `7`
+
 
 ### 守护循环 · `watch`
 
