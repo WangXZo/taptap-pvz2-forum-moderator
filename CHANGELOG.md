@@ -175,6 +175,15 @@ D2 档位与纪律 ✅，但**两项准确率算不出来**（漏接样本 1 条
 补空 session 一样 401。所以 **`ask` 必须借浏览器身份在页面内发 fetch**；
 读接口（list/detail/abstract/video/guide）仍走 Node 直连。
 
+> 🔴 **2026-12-09 / 12-10 更正 —— 上面这条约束已作废。**
+> 真因是**拿不到 httpOnly 的 `TAPTAP_SESSION` 值**（`document.cookie` 读不到），
+> 不是「Node 不能用」。把真实 session 配进 `data/taptap-ai-auth.json`（或 `TAPTAP_AI_*` 环境变量）后，
+> `ask` Node 直连 **200 / 940+ SSE 事件 / 1450+ 字**，`convId` 可用 `get-conversation-detail` 回查。
+> 浏览器通道（`page-ask.mjs`）降为 **`--browser` 兜底**；`cli.mjs ask` 默认走 Node
+> （此前文档改了、代码没改，2026-12-10 才真正接上）。
+> 另：`postSse` 现以服务端的 `event:end` 判完整性，输出 `ended` / `incomplete`；
+> **空流改为 `ok:false`**（此前流一结束就无条件 `ok:true`，断流会被当成功）。
+
 **踩到的三个环境坑**：
 
 | # | 坑 | 现象 | 解法 |

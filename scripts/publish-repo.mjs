@@ -82,7 +82,9 @@ const DEFAULT_FILES = [
   'scripts/mod-task.mjs',
   'scripts/mod-watch.mjs',
   'scripts/post-admin.mjs',
-  'scripts/probe-dom.mjs',
+  // ★ 2026-12-10：**移除** `'scripts/probe-dom.mjs'` —— 它与 `.gitignore` 的 `probe-*.mjs` 冲突：
+//   白名单把它复制进产物，但 git 不跟踪它 → 产物里多一个推不上去的脏文件（实测 583 vs 582）。
+//   本机临时探针**不该发布**（见下方 findUnlisted 的同款豁免注释），所以从白名单删掉。
   'scripts/publish-repo.mjs',
   'scripts/qa-admin.mjs',
   'scripts/qa-sync.mjs',
@@ -475,7 +477,7 @@ export function maskValue(s) {
  * 这些是我们自己助手的昵称，公开写在代码和文档里，玩家喊我们时也要认。
  * 所以它们**不当敏感串扫**，也不脱敏 —— 只有真正的个人隐私（uid / 队友 uid / 真实好友码）才拦。
  */
-const PUBLIC_ALIASES = ['大肥鱼', '肥鱼', '吃白米饭的'];
+const PUBLIC_ALIASES = ['大肥鱼', '肥鱼', '鱼八股', '吃白米饭的'];
 
 /**
  * 路径占位符（★ 2026-12-10 大哥：「代码里不要拿占位符当路径值，要赋给变量，变量名一看就懂」）

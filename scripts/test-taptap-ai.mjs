@@ -146,6 +146,35 @@ console.log('\n== 5. postSse 流式解析（假 fetch）==');
       t('自动生成 conversationId（uuid）', /^[0-9a-f-]{30,}$/.test(r.conversationId), r.conversationId);
       t('自动生成 messageId', /^[0-9a-f-]{30,}$/.test(r.messageId), r.messageId);
 
+      // ★ 2026-12-10：完整性判据 —— 服务器用 `event:end` 收尾。
+      //   上面这批假帧**没有** event:end，所以必须标 incomplete（有正文仍算 ok，但不完整）。
+      t('★ 无 event:end → ended=false', r.ended === false, String(r.ended));
+      t('★ 无 event:end → incomplete=true', r.incomplete === true, String(r.incomplete));
+      t('不完整也保留已收正文', r.text === '先种向日葵', r.text);
+
+      // ★ 2026-12-10：实测见过「HTTP 200 但流被提前掐断（1 个事件就关）」，
+      //   此前无条件 ok=true → **空答案被当成功**。空流必须 ok=false。
+      globalThis.fetch = async () => ({
+        ok: true,
+        status: 200,
+        body: {
+          getReader() {
+            let i = 0;
+            const one = ['data: {"event_type":5,"input":[]}\n\n'];
+            return {
+              read: async () =>
+                i < one.length
+                  ? { done: false, value: new TextEncoder().encode(one[i++]) }
+                  : { done: true, value: undefined },
+            };
+          },
+        },
+      });
+      const rEmpty = await client.postSse({ auth, path: '/y', form: {} });
+      t('★ 空流 → ok=false（不再假装成功）', rEmpty.ok === false, JSON.stringify({ ok: rEmpty.ok }));
+      t('★ 空流 error 里带 incomplete_stream', /incomplete_stream/.test(rEmpty.error), rEmpty.error);
+      t('空流不抛异常', rEmpty.events === 1, String(rEmpty.events));
+
       // HTTP 失败：如实带状态与片段
       globalThis.fetch = async () => ({ ok: false, status: 401, text: async () => 'unauthorized' });
       const r2 = await client.postSse({ auth, path: '/x', form: {} });
