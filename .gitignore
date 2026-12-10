@@ -1,0 +1,35 @@
+# 运行时产物（每人独立，不进版本库）
+data/
+reports/
+logs/
+scripts/node-path.txt
+
+# 答疑库：**一条一文件**（qa/entries/）随仓库分发，发布时由 publish-repo.mjs 逐个脱敏后写入
+#   单文件 qa/答疑库.md 只是本机回退，**不再发布**（2026-11-26 起）
+qa/待补充问题.md
+qa/归档/
+
+# 答疑库的临时/备份文件
+qa/答疑库.md.backup.md
+qa/答疑库.md.before-*
+qa/答疑库.md.before-purge-*
+
+# 单文件形态只是**本机回退**（内容已落后真源 qa/entries/），不进仓库
+qa/答疑库.md
+
+# 系统垃圾
+.DS_Store
+Thumbs.db
+node_modules/
+*.log
+
+# Python 缓存（rerank_server.py 等）
+__pycache__/
+*.pyc
+
+# 本机临时探针（手工连 CLI / 抓数据用的脚本，不进仓库）
+probe-*.mjs
+_qc_*.mjs
+# 一次性答疑库审计探针（2026-11 排查用，已用完；留着供本地复查，但不发布）
+q_audit_*.mjs
+q_audit_*.ps1

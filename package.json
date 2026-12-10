@@ -1,0 +1,57 @@
+{
+  "name": "taptap-pvz2-forum-moderator",
+  "version": "2.10.0",
+  "description": "TapTap 论坛版主/答疑组自动化助手：2 分钟守护队列、LLM 按三层上下文生成回复、按类别 TTL 冷热分离、玩家回信后继续互动、社区答案自动沉淀、答疑库没命中时联网补答（可选 baidu-websearch）、刷屏自我审查+刹车、缺口报表",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "bin": {
+    "taptap-bot": "./scripts/watch.mjs",
+    "taptap-bot-doctor": "./scripts/doctor.mjs",
+    "taptap-bot-install": "./scripts/install.mjs"
+  },
+  "scripts": {
+    "doctor": "node scripts/doctor.mjs",
+    "install": "node scripts/install.mjs",
+    "start": "node scripts/watch.mjs",
+    "dry-run": "node scripts/watch.mjs --dry-run",
+    "once": "node scripts/collect.mjs --dry-run",
+    "report": "node scripts/report-gaps.mjs",
+    "cold-stats": "node scripts/cold-store.mjs stats",
+    "test": "node scripts/run-all-tests.mjs",
+    "weekly": "node scripts/report-weekly.mjs",
+    "config:doc": "node scripts/config-doc.mjs",
+    "review-analyze": "node scripts/review-analyze.mjs",
+    "harvest": "node scripts/eval-harvest.mjs",
+    "daily": "node scripts/report-daily.mjs",
+    "eval": "node scripts/eval.mjs",
+    "eval:llm": "node scripts/eval.mjs --llm",
+    "publish": "node scripts/publish-repo.mjs"
+  },
+  "keywords": [
+    "taptap",
+    "pvz2",
+    "forum",
+    "moderator",
+    "bot",
+    "qa",
+    "llm"
+  ],
+  "files": [
+    "scripts/",
+    "references/",
+    "assets/",
+    "docs/",
+    "SKILL.md",
+    "README.md",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/WangXZo/taptap-pvz2-forum-moderator.git"
+  }
+}

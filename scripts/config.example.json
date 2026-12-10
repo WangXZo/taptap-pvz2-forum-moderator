@@ -1,0 +1,551 @@
+{
+  "appId": 54031,
+  "groupId": 40173,
+  "appName": "植物大战僵尸2",
+  "forumUrl": "http<你的本机路径>",
+  "myUserId": "63****64",
+  "teamUserIds": [],
+  "watch": {
+    "intervalSeconds": 120,
+    "minOpGapMs": 300,
+    "batchConcurrency": 5,
+    "batchConcurrencyNote": "★ 2026-11-27：帖级并发数（一次取队首 N 条并发处理）。原为 1（串行），玩家回话最坏要等 200 秒才被看到。现在 5 并发 → 最坏 25 秒。\n⚠️ 边界：**匿名 feed 源仍保持串行**（WAF 敏感，不能并发）；并发只作用于「拉评论 + 组答 + 发送」这段（评论走 CLI/页面上下文，不占匿名配额）。",
+    "sources": {
+      "created": true,
+      "commented": true,
+      "notify": true,
+      "createdEverySeconds": 120,
+      "commentedEverySeconds": 120,
+      "notifyEverySeconds": 20,
+      "maxPages": 20
+    },
+    "sourcesNote": "守护队列的三个来源（2026-11-06 用户要求，可单独开关 + 各自独立节奏）：① created=按发布时间拉最新（新帖）；② commented=按**回复时间**拉（捞到老帖又有人回，不只看最新 10 条）；③ notify=通知接口 type=7（回复我/@我/呼唤我，直接用 cURL 那个接口，不必等 collect 写 state）。\n⚠️ 为什么要错峰：实测三源每 120s 齐拉会把匿名接口打到触发阿里云 WAF（连 sort=created 都拦），整条链路停摆。所以给每个源独立间隔：notify 走页面上下文（带 Cookie，不占匿名 IP 配额）→ 跟队列重排同频；created 主链路 → 120s；commented 补充 → 120s。\n⚠️ 2026-11-10 改：created/commented 间隔 300/900 → **120s**，并且**动态窗口**（每个源记住上次扫到的最老时间，游标存在 data/watch-cursor.json；从最新往回翻页，翻到比游标还老才停）。原因：只拉一页 10 条 → 守护停机超过 3 小时那批帖就永远滑出窗口（实测一周 561 条只碰到 220 条，覆盖 39%）。maxPages=20 是单轮翻页上限（200 条），别再往上调，容易招 WAF。\n队列在**每轮 intervalSeconds（120s）都会重排一次**，只是「拉新数据」按上面的节奏走。三源合并去重后按发布时间新→旧重排，**只重排不删**，可超过 10 条（上限 200）。\n★ 2026-11-27：notify 间隔 **120s → 20s**。依据：实测通知接口覆盖窗口 = 10 条 ≈ 2.9 天（无增量参数，只能拉最新一页），20 分钟拉一次绝不会漏。",
+    "wafCooldownMinutes": 15,
+    "wafNote": "连续 2 次被 WAF 拦 → 熔断冷却 15 分钟（期间不拉任何 feed，只保留 notify）。实测 IP 级封禁 >25 分钟，所以宁可早停。",
+    "note": "守护循环：2 分钟重排队列 + 处理（新到旧、不打断当前）。intervalSeconds 是**重排/处理**节奏；拉数据按 sources.*EverySeconds 错峰。",
+    "delta": {
+      "enabled": true,
+      "baselineOnly": false,
+      "requireCompleteComments": true,
+      "deltaNote": "★ 2026-11-27 增量判定：每个帖「见过哪些玩家评论」的账本（lib/post-delta.mjs）。\n· baselineOnly=false（**D2 档**：已开始正式增量）：新评论标 handled=0（漏接候选），处理完标 handled=1。\n  ★ 首日基线（true）时：拉到的评论一律标 handled=1，**只建基线、不回**。\n  ★ 不做基线就直接开增量 → 历史评论全被当成「新增」→ 一次性回一堆 —— 正是 874370548564495081 事故的形态。\n· **首见即基线**（2026-11-27 切 D2 前补）：某个帖第一次进增量表时，若 post_event 里**已有**该帖记录（= bot 之前处理过），\n  则这次拉到的评论全是**存量** → 一律 handled=1（建基线，不回）。bot 从没处理过的新帖保持 handled=0。\n  ★ 不做这一步 → 从 D1 切 D2 的第一轮，所有存量帖的历史评论全变 pending → 巡检全判「漏接」→ 观测指标失真。\n· requireCompleteComments=true：评论数据不完整（旧接口 child_posts 只给 2 条）时不走增量，改走全量模式（用 post_event 的 done 事件判重）。\n  ★ 不做这一步 → 增量表只记「看到的 2 条」→ 其余评论永远不在表里 → **玩家回话永远接不到**（比自增殖更隐蔽的漏接）。"
+    },
+    "interact": {
+      "revisitMode": "self-heal",
+      "inspectDelayMin": 10,
+      "inspectMaxAgeHours": 2,
+      "inspectReplyKinds": [
+        "answer"
+      ],
+      "selfHealEnabled": false,
+      "selfHealCorrectKinds": [
+        "answer"
+      ],
+      "stopMaxPerPost": 3,
+      "stopAllChannels": true,
+      "interactNote": "★ 2026-11-27（大哥定论）：回访不是发帖触发器，是**自治自愈机**。\n· revisitMode=self-heal：巡检只读发现三类问题 → 核实 → 自动走对应流程闭环（漏回→通知验证→补发；说错→四分支→道歉/讨论；该收手→标记→全通道按 kind 分流停发）。报告只是证据留痕，不是目的。\n· inspectDelayMin/inspectMaxAgeHours：漏回补发时效窗（10 分钟~2 小时）。窗口内也**不必然回** —— 按 kind 分流。\n· inspectReplyKinds=['answer']：补发只回答疑类；凑热闹类（proactive/praise/comfort/share）可以不回。\n· stopMaxPerPost=3：该收手的条数阈值（沿用 spamStop.proactiveMax）；玩家明确不满且**是对我们**（不是对游戏）才触发。\n· stopAllChannels=true：标记后**所有通道**都查；凑热闹停、答疑照常。",
+      "rolloutNote": "准绳 §十三 渐进放行三档：D1 建基线（baselineOnly=true + selfHealEnabled=false，bot 新回复数必须=0）→ D2 只巡检不自愈（baselineOnly=false + selfHealEnabled=false，观察漏接判定准确率≥90%）→ D3 全自治（baselineOnly=false + selfHealEnabled=true）。每档观察 24 小时。⚠️ 不要跳档：没有基线就开补发 → 历史评论全被当成新增 → 一次性回一堆（874370548564495081 事故形态）。\n★ 2026-11-27 16:20 大哥指示「直接切 D2（有人工版主处理后事）」→ 已切到 **D2**：baselineOnly=false + selfHealEnabled=false。\n  切档前补齐的 4 个前置（缺一不可）：① 首见即基线（存量帖不误判漏接）② markHandled 生产接线（pending 可清理）③ classifyWrong 四分支真接线（lookupLib 供库内事实，A/B/C/D/E 才可达）④ 写通道 CLI 优先真生效（via/nestedVia=auto + cli 实例注入 + opencli_missing 早退后移）。\n  ★ D2 的语义：**只判定不执行** —— 漏回/说错都只写报告，不补发、不改库。通过标准：漏接判定 ≥ 90%；「说错」误判 ≤ 10%。\n  ★ D2 期间「玩家无新发言时 bot 新回复数」必须 = 0（验收指标 #3）。"
+    },
+    "humanOwnedSkip": true,
+    "humanOwnedNote": "★ 人工版主已接手的帖 → bot 让开（入队/处理/巡检三处）。标记：node scripts/post-admin.mjs human-own <id>"
+  },
+  "collect": {
+    "sort": "created",
+    "type": "feed",
+    "commentDelayMs": 1500
+  },
+  "match": {
+    "autoReplyScore": 0.65,
+    "suggestScore": 0.45,
+    "maxAutoReplyPerRun": 8,
+    "minPostAgeMinutes": 10
+  },
+  "reply": {
+    "channel": "opencli",
+    "session": "tap",
+    "opencliMain": "",
+    "dryRun": false,
+    "delayMs": 6000,
+    "signature": "「版主助手-小鲸鱼」",
+    "teamSignatures": [],
+    "blacklistWords": [
+      "客服",
+      "申诉",
+      "退款",
+      "充值失败",
+      "封号",
+      "举报",
+      "官方补偿",
+      "版号"
+    ],
+    "refuseOnUnknown": false,
+    "emoji": {
+      "enabled": true,
+      "note": "表情位置不限（句中/句尾均可，2026-11-10 用户明确）；写法 [表情_开心]。直接输入标识符无效，必须点选。可用表情由 data/emoji-map.json 采集，不在这里配白名单。"
+    },
+    "note": "★ 2026-11-27 通道优先级（大哥定）：via/nestedVia='auto' = ① taptap CLI → ② 接口 → ③ OpenCLI 浏览器。\n之前这里是 'api'，而 lib/reply-nested.mjs 的 CLI 分支在 config 为 'api' 时根本走不到（wantAuto=false）→ CLI 写通道在生产上是死代码。\nCLI 写实测 403（需论坛主管理员）→ 所以必须 auto 降级，不能只走 CLI。",
+    "via": "auto",
+    "nestedVia": "auto",
+    "nestedViaNote": "★ 2026-11-27：'auto' = CLI → 接口 → 浏览器（lib/channel.mjs 的 withTierFallback 统一降级层）。\nCLI 写实测 403（普通版主无权，需论坛主管理员）→ CLI 失败自动降级接口，接口失败再降级浏览器。\n历史校准（2026-11-03 真实 cURL）：create-child 的参数是 parent_id，不是 parent_post_id —— 猜错会错发成顶层评论。"
+  },
+  "praise": {
+    "enabled": true,
+    "signature": true,
+    "minScore": 1,
+    "maxPerRun": 3,
+    "note": "提问帖里已有其他玩家给出有效回答 → 在那条评论下盖楼夸一句 + 1 个表情（表情按语境自动挑）"
+  },
+  "share": {
+    "enabled": true,
+    "signature": true,
+    "maxPerRun": 2,
+    "codePraise": false,
+    "note": "分享/记录/进度类帖子（不是提问）→ 去说一句通用鼓励 + 1 个表情，不套答疑内容、不评价具体数值。codePraise=false 表示关闭「天宫码捧场（夸无私分享）」这一条通道（大哥 2026-11-23 要求），分享贴轻互动与天宫码撮合不受影响"
+  },
+  "websearch": {
+    "enabled": true,
+    "timeoutMs": 60000,
+    "note": "答疑库没命中时联网补一次（用户 2026-11-12 认可）：搜到 AI 答案 → 按 50% 置信度作答（「这个想小鲸鱼搜到，大概是这样」，置信度=对这条二手信息的信任度，不是匹配分也不是回复概率）；只有结果页 / 被风控 / 超时 → 不硬编答案，仍转人工。单轮查询上限 2 次与 3s 间隔由 baidu-websearch skill 内部强制（resetRound/quotaLeft），同一帖 24h 内不重复搜。依赖 baidu-websearch skill，未安装则静默跳过"
+  },
+  "logging": {
+    "fileSink": true,
+    "note": "★ 2026-12-08（P1-13）：**程序自己写 logs\\<name>.log**，不再依赖启动器的 stdout 重定向。原因：live 的 mod-watch/review-watch/ocr/rerank 用 Start-Process -RedirectStandardOutput 建了文件却一直 0 字节（进程在跑），违反 D9「出错必须留诊断」。⚠️ 启用后启动器**不要再**加 -RedirectStandardOutput，否则同一行会写两遍。fileSink=false 退回旧行为（只有控制台）"
+  },
+  "taptapAi": {
+    "enabled": true,
+    "allowAsk": true,
+    "askMaxPerRound": 2,
+    "timeoutMs": 90000,
+    "note": "★ 2026-12-08（v8 K12/V8-7）第二取数源：与 websearch **并行**跑，任一拿到答案都进参考资料（同为二手信息，50% 置信度；冲突不聚合、都交给 LLM 综合）。依赖 taptap-ai skill（未装则静默跳过）；没登录会返回引导提示、不算错误。⚠️ allowAsk 控制是否**发问**（ask 会在 TapTap AI 侧真实新建一条会话，本 skill 尚无删除接口）→ 每帖 1 次（靠 24h 去重）+ 每轮上限 askMaxPerRound。开关完全由本配置决定"
+  },
+  "codeMatch": {
+    "enabled": true,
+    "shareWindowMinutes": 5,
+    "askWindowMinutes": 120,
+    "maxAskersPerShare": 3,
+    "maxSharesPerAsker": 2,
+    "templates": {
+      "enabled": true,
+      "minTemplates": 4,
+      "targetTemplates": 8,
+      "maxAgeHours": 24,
+      "file": "code-match-templates.json"
+    },
+    "note": "天宫码撮合：有人 5 分钟内贴了天宫码 → 把该帖链接发给 2 小时内求码的帖子（用户 2026-11-12：30 分钟→2 小时）。每条发码帖最多通知 3 个求码的人，新贴优先；同一个求码帖最多被通知 maxSharesPerAsker 次（默认 2 —— 大哥 2026-12-01 定：每个帖子的撮合发言最多 2 条；该计数**跨轮持久**，靠 post_event 的 code_match 事件累计，不是单轮 Map）。只转达链接：不担保码有效、不代替任何人交换、不索要；同一对（求码帖×发码帖）只撮合一次（凭据落 post_event.code_match）。文案模板池（templates）：LLM 预生成、用一条少一条，剩 <minTemplates 就补到 targetTemplates；池空或生成失败退回内置兜底模板。签名由脚本统一追加"
+  },
+  "comfort": {
+    "enabled": true,
+    "signature": true,
+    "maxPerRun": 2,
+    "note": "纯情绪帖（绝望/可惜/憋屈/被恶心到…，既不是提问也不是分享）→ 陪一句共情，**一帖一次**。不引答疑库、不评价数值、不给攻略、不承诺处理。楼主后面再回复 → 走正常互动续聊（3f），可按他的回复内容继续回；互动按 commentId 去重，同一条只回一次。签名默认带（由脚本追加，不让模型写）"
+  },
+  "summon": {
+    "enabled": true,
+    "aliases": [
+      "大肥鱼",
+      "肥鱼",
+      "吃白米饭的"
+    ],
+    "matchRoles": true,
+    "signature": true,
+    "answerFromQa": true,
+    "qaScore": 0.6,
+    "maxPerRun": 3,
+    "maxPerPost": 1,
+    "note": "玩家喊我们（签名/别名，或「版主+呼叫语气」）→ 过去互动一次：敏感问题礼貌拒绝；问了具体问题先用答疑库答，答不上来给安慰鼓励；其余按语气鼓励/赞扬/共情。aliases=自己的其它马甲（不用带括号，带不带「」都能认）；signature=回应时是否带签名；answerFromQa=是否允许用答疑库作答；qaScore=喊话场景的答疑库匹配阈值（比常规略低，因为点名问我们的短问句本就该放宽）"
+  },
+  "interact": {
+    "enabled": true,
+    "maxPerPost": 1,
+    "maxPerRun": 3,
+    "revisitLimit": 20,
+    "revisitLimitNote": "★ 2026-12-02（大哥选 B 提速）：巡检每轮最多复查几个帖，原默认 10 → 20。D2 档只记录不执行、零风险，放宽覆盖能更快攒出「漏接判定/说错误判」的核对样本。样本够了回调 10。",
+    "samePlayerLimit": 1,
+    "probabilityAfterLimit": 0.5,
+    "probabilityAfterLimitNote": "★★ 2026-12-10（大哥「解析延拓」）：本项语义 = **期望回复条数**，定义域从 [0,1] 延拓到 [0,∞)。0.5 → 0 条必回 + 第二条 50%（期望 0.5 条）；1.0 → 1 条必回；1.6 → 第一条必回 + 第二条 60%（期望 1.6 条）；2.0 → 2 条必回。实现 count = floor(p) + [rand < frac(p)]，再按 maxCountPerCand 截断。**p ≤ 1 时与旧公式 roll<p 完全等价**（零行为漂移，见 scripts/test-expected-count.mjs）。⚠️ 真要一帖回出多条，还需 maxCountPerCand>1（默认 2）且 maxPerPost 够大；两者任一为 1 都只回一条。计数按**合并组大小**加（同一玩家连发 3 条回 1 条也算 3 次）→ 说得越多越快进这个闸，把 p 调高即可逐步放开。",
+    "maxCountPerCand": 2,
+    "maxCountPerCandNote": "同一条候选最多连回几条（防刷屏硬上限，2026-12-10）。只在 probabilityAfterLimit>1 时才可能 >1；调到 5 也不会真连发 5 条。第二条由 LLM 单独生成，提示词要求「必须与第一条明显不同」。",
+    "strongTextLen": 40,
+    "note": "互动续聊（2026-11-05）：玩家回应了我们（@你 / 回复你 / 喊你，含自己的其它别名）→ 可以继续接一句；纯客套（「哈哈谢谢」）自动排除。计数单元 = 同一帖 × 同一玩家：该玩家在这帖被回过 1 次后，第二次起回复概率降到 50%（samePlayerLimit=1，2026-11-06 改）；但「长文本 / 直接点名 / 连续追问 / 情绪激动」必回。maxPerPost=每帖每次最多回几条；maxPerRun=单轮上限。**没有独立检查频率**：通知由 watch 每轮（intervalSeconds）拉取并入队。"
+  },
+  "sceneFeedback": {
+    "enabled": true,
+    "bands": [
+      {
+        "level": "normal",
+        "min": null,
+        "max": 1.5
+      },
+      {
+        "level": "downgraded",
+        "min": 1.5,
+        "max": 2.5
+      },
+      {
+        "level": "cooldown",
+        "min": 2.5,
+        "max": null
+      }
+    ],
+    "cooldownMinutes": 60,
+    "downgradedProb": 0.25,
+    "halfLifeHours": 24,
+    "floodWindowMinutes": 30,
+    "floodMaxCount": 3,
+    "floodWeight": 2,
+    "skipMinutes": 60,
+    "note": "场景级负反馈（用户 2026-11-12）：玩家反感某类行为时，**跨帖**收敛这一类。范围=三个捧场场景：praise_code（贴码捧场）/ share_reply（分享凑热闹）/ comfort（情绪陪聊）。**三档用区间判断**（bands，min=null 为 −∞、max=null 为 ∞）：normal (−∞,1.5) 观察 / downgraded [1.5,2.5) 降权（每轮只回 1 条 + downgradedProb 概率）/ cooldown [2.5,∞) 冷却（cooldownMinutes 内该场景暂停；队列里该场景的帖子踢出、不再入队）。信号：① 玩家明说反感（归属：提到我们/回复我们→满权重，其余→0.5；涉及整类→同大类其它场景减半传染）② 同质化密度（floodWindowMinutes 内同类帖 ≥ floodMaxCount → +floodWeight，按窗口去重）③ **正反馈**：玩家夸我们→该场景 −1（不传染）。分数按 halfLifeHours 半衰期衰减。只影响捧场类 —— 答疑、认错致歉、有内容的互动续聊、天宫码撮合都不受影响。阈值是暂定值，可随时调 bands"
+  },
+  "spamStop": {
+    "enabled": true,
+    "dupSim": 0.3,
+    "minDup": 2,
+    "proactiveMax": 3,
+    "globalMinutes": 30,
+    "note": "自我审查 + 刹车（用户 2026-11-12）：① 自审：数我们在这一帖回了几条、其中几条「同样含义」（不同语句也算）② 认错（走回复流程，语气认错）③ **停掉这一帖的凑热闹类发言**（夸无私分享 / 分享互动 / 纯情绪陪聊）。答疑回复、认错致歉、针对具体内容的互动续聊**照常** —— 只停无意义刷屏，不是停止回复。两条触发路径：**(a) 玩家投诉**且自审发现重复（≥minDup 条）才停；**(b) 预防性自查**——不等投诉，我们在这帖已回 >proactiveMax 条就自动收手。dupSim=包含度阈值（≥ 判为同样含义，实测不同内容=0.000、同义凑热闹=0.15~0.67）；minDup=投诉路径下至少要看到几条重复才算刷屏；proactiveMax=预防性自查的条数上限；globalMinutes=玩家抱怨「到处刷」时全局冷静多久"
+  },
+  "modTasks": {
+    "enabled": true,
+    "intervalSeconds": 120,
+    "session": "tapmod",
+    "targets": [
+      {
+        "groupId": 40173,
+        "type": "activity_signup",
+        "label": "活动报名",
+        "enabled": false,
+        "note": "用户 2026-10-30：活动报名板整块跳过，不回复、不移除"
+      },
+      {
+        "groupId": 40173,
+        "type": "feed",
+        "label": "讨论区"
+      }
+    ],
+    "friendRequest": {
+      "enabled": true,
+      "scope": "today",
+      "cooldownMs": 1000,
+      "maxPerRound": 0,
+      "backlogMax": 500,
+      "maxPages": 4,
+      "maxSweepPages": 30,
+      "bareCodeIsIntent": true,
+      "reply": "你好呀～好友码集中贴已经置顶啦，单开帖很容易被刷下去反而没人看到。麻烦把内容按格式盖到这栋楼 👉 http<你的本机路径>，能被更多人找到～",
+      "note": "版主管理任务，判定分两档（用户 2026-10-30）：\n① clear（回复 + 移除）：明确加好友意图（加好友/好友位/好友码/扩列/互加/加群/加V…）、标题整体就是好友类词、**「互刷」+ 好友码**、好友码+强意图词（扩列/互加/互赞）。\n② uncertain（只回复，不移除）：只识别到「像好友码」（裸码帖、码+弱词「好友」）、只有「互刷」没有码。\n好友码识别不限前缀：andABCDEFGH / iosABCDEFGH / 裸码 ABCDEFGH 都认（字母开头、6~20 位、含数字或大写；示例已脱敏）。\n排除优先：活动组队、活动邀请码、游戏功能里的「好友」一律放过；官方/版主/自己的帖跳过；活动报名板整块跳过。",
+      "via": "api",
+      "removeActivityBoard": false,
+      "removeEnabled": false,
+      "removeNote": "用户 2026-11-05：好友意图的「移除」动作**关闭** —— 识别照常、回复照常，但帖子不移除（仍留在版块里）。要恢复移除动作把这里改成 true。"
+    },
+    "note": "常驻用 scripts/mod-watch.mjs（默认 2 分钟一轮，独立 opencli session，不跟答疑守护抢标签页）。targets=要管的子版块（type=activity_signup 是活动报名板，type=feed 是讨论区）"
+  },
+  "archive": {
+    "enabled": true,
+    "staleDays": 30,
+    "note": "每天整理一次（2026-11-02 起，从「每月1~5号」改的）。两个动作：①答疑库条目30天未引用→冷数据Markdown；②帖子按类别TTL冷藏→冷库(SQLite+向量)，冷帖被@或被呼唤会唤醒回热数据。",
+    "keepStatePosts": 300,
+    "olderThanDays": 30,
+    "coldDays": {
+      "mine": 20,
+      "friend": 1,
+      "official": 60,
+      "share": 30,
+      "question": 10,
+      "chat": 15
+    },
+    "coldDaysNote": "按帖子类别分别设置冷藏天数（单位天）。2026-11-05 按用户要求改为：加好友 1 天、提问 10 天、闲聊 15 天、我的帖 20 天、分享 30 天、官方 60 天。改这里立刻生效（config 优先于代码默认值）。",
+    "stateNote": "O9（2026-11-19）：state.json 瘦身 —— olderThanDays 45→30、keepStatePosts 500→300；带待办凭据（summonPending/interactPending/chatterStop）的帖子**不剪**（防重复回复）。recentReplies 仍留 state（仅 200 条上限、约 12KB，搬 SQLite 收益小于风险，暂不做）。",
+    "wakeNote": "唤醒**没有独立开关/频率**了（2026-11-06 架构收敛）：唤醒信号由 watch 每轮检查（intervalSeconds，默认 120s）拉通知接口 /notification/v2/by-me?type=7 得到，直接并入队列；通知触发的帖若在冷库，处理时就地唤醒（markWoken）。要关掉通知源就设 watch.sources.notify=false。"
+  },
+  "qaHealth": {
+    "enabled": true,
+    "everyHours": 24,
+    "autoPurge": true,
+    "note": "每 24 小时体检一次答疑库：剔除正文里带自己签名（reply.signature）的条目 → 移到 qa/归档/。频率别调高（用户要求「每天就行」）；autoPurge=false 则只报警不剔除"
+  },
+  "paths": {
+    "dataDir": "{{SKILL}}/data",
+    "qaFile": "{{SKILL}}/qa/答疑库.md",
+    "usageFile": "{{SKILL}}/data/qa-usage.json",
+    "archiveDir": "{{SKILL}}/qa/归档",
+    "stateFile": "{{SKILL}}/data/state.json",
+    "modStateFile": "{{SKILL}}/data/mod-state.json",
+    "reportsDir": "{{SKILL}}/reports",
+    "qaIndexFile": "{{SKILL}}/data/qa-index.sqlite",
+    "postDbFile": "{{SKILL}}/data/post-records.sqlite",
+    "opencliMain": "",
+    "npmGlobalRoot": "",
+    "baiduWebsearchSkill": "",
+    "imageRecognitionSkill": "",
+    "taptapAiSkill": "",
+    "note": "★★ 2026-12-10（大哥）：「外部工具/skill 的路径统一在这里配，**不用去代码里改**」。以上 5 项留空 = 自动探测（大多数情况不用配）。填了会在启动时由 lib/config.mjs 注入对应环境变量（opencliMain→OPENCLI_MAIN、npmGlobalRoot→NPM_GLOBAL_ROOT、baiduWebsearchSkill→DSH_BAIDU_WEBSEARCH、imageRecognitionSkill→DSH_IMAGE_RECOGNITION、taptapAiSkill→DSH_TAPTAP_AI）；**环境变量已存在时以环境变量为准**（便于临时覆盖/测试）。可填**目录**（自动拼入口文件名：baidu→scripts/websearch.mjs、识图→scripts/index.mjs、taptap-ai→scripts/client.mjs），也可直接填入口文件全路径。支持 {{SKILL}} 展开"
+  },
+  "qa": {
+    "vector": {
+      "backend": "char",
+      "endpoint": "",
+      "model": "",
+      "note": "char=字符n-gram TF-IDF（默认，零依赖）；http=接本地 embeddings 服务（OpenAI 兼容接口），失败自动退回 char"
+    },
+    "materials": {
+      "enabled": true,
+      "topN": 2,
+      "minScore": 8,
+      "maxCharsPerSection": 400
+    },
+    "splitOnSediment": true,
+    "splitOnSedimentNote": "★ 2026-11-27（准绳 §十「沉淀拆要点」）：自动沉淀（lib/summarize.mjs appendQaEntry）时走 splitClaims 把答案拆成多条要点，拆成功写 split: true；拆不出来 / 开关关着 → 整段当一条要点入库并**如实标 split: false**。关掉只是省一次 LLM 调用，不改变「整段入库」的兼容行为。",
+    "supersededEntries": true,
+    "supersededEntriesNote": "★ 2026-11-27（准绳 §十「superseded」）：旧说法**不删**，标 superseded（要点级 `- 标记: superseded` / 条目级 `superseded: true`）留痕，但**不作有效要点** —— 不参与合并的同义匹配、不参与正文拼接与置信度聚合。false = 退回旧行为（旧说法仍参与判定，仅供兼容回退，不建议）。",
+    "vectorNote": "答疑库相似度检索：相似度项 = max(bigram dice, 向量余弦)。向量只加分不扣分，且最多贡献 0.4 —— 光靠向量到不了 autoReplyScore，不会因误召回而自动发错答案。"
+  },
+  "collab": {
+    "enabled": true,
+    "entriesDir": "{{SKILL}}/qa/entries",
+    "remote": {
+      "owner": "WangXZo",
+      "repo": "taptap-pvz2-forum-moderator",
+      "access": "gh-cli",
+      "tokenEnv": "GH_TOKEN",
+      "defaultBranch": "main"
+    },
+    "merge": {
+      "window": {
+        "start": "02:00",
+        "end": "05:00"
+      },
+      "randomize": true,
+      "lockFile": "{{SKILL}}/data/merge-lock.json",
+      "contribPrefix": "contrib/",
+      "writeBack": "github-main,local-runtime,local-src"
+    },
+    "note": "多人协作（2026-11-25）：①答疑库一条一文件（qa/entries/），多人加条目不撞 git 冲突 ②条目内可拆多个要点，每点带置信度与多来源 ③每日在 [start,end] 窗口内随机取一个时刻做 N 路合并（GitHub main + contrib/* + 本地运行副本 + 本地真源）；窗口按本地时间算，每个提交者按自己习惯改自己的 ④远端访问方式每人不同：access 选 gh-cli / api-token / git，remote.owner 与 remote.repo 要填自己的"
+  },
+  "pipeline": "v2",
+  "pipelineNote": "M6 管线开关：v1=现稳定链路(语义门)；v2=facts优先检索+分档验证(影子对比无回归后切换)。",
+  "retrieve": {
+    "topK": 8,
+    "minScore": 0.2,
+    "rerank": true,
+    "denseBackend": "bge",
+    "embedModel": "bge-m3",
+    "embedEndpoint": "htt<你的本机路径>",
+    "embedTimeoutMs": 30000,
+    "maxMaterialChars": 1000,
+    "note": "P1/P2 检索：topK 供 rerank；minScore 无关门槛；denseBackend=bge→ollama bge-m3 真 embedding(SQLite 缓存 data/dense-cache.sqlite)，不可用自动 char-ngram 兜底；char=强制零依赖。maxMaterialChars=C6 结构化资料总预算。"
+  },
+  "verify": {
+    "cacheTtlHours": 24,
+    "postCheck": true,
+    "note": "C7：judge 缓存 TTL（仅 top1+缓存控费）；postCheck=生成后忠实度自检（事实内容须被资料支持，不达标弃答转人工）。O11：缓存键含 status/confidence/material 指纹（库改立即失效）+LRU 500。"
+  },
+  "trace": {
+    "enabled": true,
+    "keepDays": 14,
+    "note": "O2 结构化 trace（2026-11-18）：每帖 verdict/gen/sent 事件 append reports/trace-<date>.jsonl，供归因/成本/日报/评测候选；每日整理时裁 keepDays。用户决策：只观测，**不设每日发送闸**。"
+  },
+  "evalCandidates": {
+    "enabled": true,
+    "note": "弃答候选回收（2026-11-18）：C7 弃答的帖记 data/eval-candidates.jsonl（同 postId 去重），供后续补知识/扩评测集。与『真提问→需人工』同时生效（大哥决策两者都做）。"
+  },
+  "evalWeekly": {
+    "enabled": true,
+    "everyDays": 7,
+    "note": "P4-d（2026-11-19）：每周一次**规则模式**评测（零 LLM 成本：路由/静默/检索来源/recall@5），每日整理时按 everyDays 判断是否该跑，报告 → reports/eval-weekly-YYYY-MM-DD.md，上次时间记 usage.lastEvalAt。LLM 模式（分档/生成/口吻/忠实度）成本高，仍手动 `node scripts/eval.mjs --llm`。"
+  },
+  "ingest": {
+    "enabled": false,
+    "sources": {
+      "official": {
+        "enabled": false,
+        "urls": [],
+        "maxChars": 4000
+      },
+      "weekly": {
+        "enabled": false,
+        "maxChars": 6000
+      }
+    },
+    "note": "P4-b（2026-11-19）增量摄入：每日整理时把「官方公告 url / reports 下周报 md」的新增内容 → LLM 抽取 → facts + govern。游标 data/ingest-cursor.json 按源增量去重，成功才推进（失败下轮重试）。**默认全关**（避免自动摄入噪声）：填 official.urls 或把 weekly.enabled 置 true 后，再把 ingest.enabled 设 true 才会跑。只摄零风险源；评价/评论类源涉接口权限与 WAF，需单独确认再加。"
+  },
+  "qaGovern": {
+    "enabled": true,
+    "auto": true,
+    "dedupThreshold": 0.94,
+    "neverCitedDays": 45,
+    "note": "O3 QA 自治治理（2026-11-18，大哥决策直接 auto）：每日整理时 ① 分层 junk 剔除（junk 层=求码/加好友/广告，命中即剔不看引用；noise 层=超短/纯情绪标题，引用>0 豁免）② 语义近重复合并（阈值 dedupThreshold，关键数字冲突如困难6/困难8 不合并；保留者追加同义问法）③ 零引用条目用 neverCitedDays 宽松阈值归档。全部只移动不删除（归档可恢复），报告 → reports/qa-govern-<date>.md。junkPatterns/noisePatterns 可在 qa.qaGovern 下覆盖默认规则。"
+  },
+  "llmHealth": {
+    "enabled": true,
+    "baseCooldownMs": 120000,
+    "maxCooldownMs": 1800000,
+    "smallTaskPreferOpenai": true,
+    "note": "O1 渠道健康冷却（2026-11-18）：失败记冷却 base*2^(fails-1) 封顶 max，期内跳过，全冷却留最后一个探针。smallTaskPreferOpenai=judge/改写类(≤40 tokens)把 openai 风格渠道稳定前置（anthropic 强制 thinking 吃预算）。实际读 config.llm.health。[不要在这里写具体模型名]"
+  },
+  "rerank": {
+    "backend": "onnx",
+    "server": "htt<你的本机路径>",
+    "modelDir": "<你的模型目录>/bge-reranker-v2-m3",
+    "timeoutMs": 20000,
+    "note": "C4：backend=onnx(已启用,2026-11-17) / llm(过渡)。modelDir=用户指定位置 <你的模型目录>/bge-reranker-v2-m3；原 arnauld-a int8 包为 fp16 图 CPU 不兼容，已本地转 fp32 存 model_quantized.onnx（加载器优先认它，原文件未动）；tokenizers 0.20.3 已装。OCR 与模板匹配已迁到独立 skill image-recognition-ai-ocr 的 server.py（8791）。/rerank 在 rerank_server.py（2026-11-24 从 ocr_server.py 拆出；改代码需重启该服务）；失败回退 llm→RRF。collect 每轮读 config，切 backend 不需重启 watch。"
+  },
+  "features": {
+    "image": true,
+    "review": false,
+    "weekly": false,
+    "comment": false,
+    "mod": false,
+    "ingest": false,
+    "note": "C10 插件按需加载开关（P0-M1）。image 已模块化；review/weekly/comment/mod/ingest 拆出后置 true。内核(答疑/队列/护栏)不受开关影响。C11 摄入可用 scripts/ingest.mjs --file 手动喂源。"
+  },
+  "plugins": {
+    "comfort": true,
+    "share": true,
+    "praise": true,
+    "interact": true,
+    "comment": true,
+    "codematch": false,
+    "note": "B4 内核拆插件（2026-11-19）：true=插件接管该通道（旧块跳过）、'shadow'=插件只规划不发送（双轨对比）、false/未配=走旧块。目前 four 通道 + comment(纯分析不发) 已启用；codematch 在 watch.mjs 不需拆。"
+  },
+  "weekly": {
+    "enabled": true,
+    "everyDays": 7,
+    "days": 7,
+    "note": "P4-c 周报（2026-11-19）：每日整理时按 everyDays 判断，首次运行即生成；数据全部来自本地 reports/trace-*.jsonl + usage + 答疑库条数，**不调任何外部接口**。产出 reports/周报-<from>_<to>.md。手动：node scripts/report-weekly.mjs"
+  },
+  "comment": {
+    "enabled": true,
+    "note": "P4-c 评论分析（2026-11-19）：从本轮已读评论里用**规则**识别「反对/纠错」与「补充」，追加到 data/comment-analysis.jsonl（同 postId+commentId 去重）。**只分析不发送**（planBatch 恒返回 null），不额外调接口。供后续补知识/扩评测集。"
+  },
+  "review": {
+    "enabled": false,
+    "autoAnalyze": false,
+    "lowScoreMax": 2,
+    "accountLost": {
+      "enabled": true,
+      "session": "tapreview",
+      "everySeconds": 120,
+      "scanPages": 2,
+      "signature": true,
+      "skipScores": []
+    },
+    "note": "评价（review）这里分两件事，别混：①enabled / autoAnalyze / lowScoreMax = 只读分析 + 低分提醒（2026-11-19，默认关，那条通道绝不自动回复）；②accountLost = 「账号丢失 / 存档丢失」专项自动回复（2026-11-23 大哥要求：官方客服口径固定文案，每轮只回 1 条、从新到旧、不设时间窗口、按队列持续消化、不设总量上限，带签名）。review-watch.mjs 只做第②件。accountLost.enabled=false 立刻停，不影响论坛链路；skipScores 可填星级（如 [1,5]）让某些星级不自动回。"
+  },
+  "taptapCli": {
+    "enabled": true,
+    "binary": "taptap-cli",
+    "developerId": 1,
+    "writeEnabled": false,
+    "fallbackToOpencli": true,
+    "timeoutMs": 30000,
+    "feedIntent": [],
+    "feedIntentNote": "★ 2026-11-27（准绳 §六「feed 走 CLI 优先」）：CLI 的 `moment_intent` 能**直接过滤帖子意图** —— 1=问答 / 2=反馈。填 [1] 时 listFeed 的 CLI 那一档只拉问答帖（省掉「拉全量再逐条判意图」）。**默认 [] = 不过滤，行为与改造前完全一致**；填 [1]（或 [1,2]）即生效。⚠️ 只在 CLI 那一档生效：CLI 挂了降级到接口时没有这个过滤能力（接口无对应参数），所以**开了之后必须同时看 `__source` / `intentDropped`**，别把「接口降级」误读成「今天没有问答帖」。",
+    "note": "官方 CLI 读通道（2026-11-20，见 output/PVZ2-官方CLI调查结论-20261120.md）：帖子**全文**（旧接口 summary 硬截 200 字）+ **全部子回复**（旧接口 child_posts 只返 2 条）走 `taptap-cli community-management`。实测：读接口只校验「你是该论坛版主」，developerId 填任意整数即可（默认 1）；**写接口需论坛主管理员**（普通版主 403，换 token 无效）→ writeEnabled 暂为 false，写继续走页面内 fetch。fallbackToOpencli=true 表示 CLI 失败自动回退旧接口（绝不因 CLI 挂了不回复）。"
+  },
+  "exec": {
+    "concurrency": 1,
+    "maxQueues": 32,
+    "rateLimit": {
+      "mode": "adaptive",
+      "perSecond": 0,
+      "waf": {
+        "cooldownMs": 60000,
+        "recoverEvery": 20,
+        "recoverFactor": 1.5,
+        "hardBrakeAfter": 3,
+        "pauseMinutes": 15,
+        "floorPerSecond": 0.1
+      }
+    },
+    "queues": {
+      "mode": "perPlugin",
+      "answer": {
+        "concurrency": 1,
+        "perSecond": 0
+      },
+      "social": {
+        "concurrency": 1,
+        "perSecond": 0
+      },
+      "summon": {
+        "concurrency": 1,
+        "perSecond": 0
+      }
+    },
+    "workerPool": {
+      "enabled": true,
+      "size": 4,
+      "taskTimeoutMs": 120000
+    },
+    "note": "执行调度（2026-11-20 改）：**语义 = 队列内串行、队列间并发**。① rateLimit.mode=adaptive → **默认全速**，只在检出 WAF 时 ×0.5 降速 + 冷却 60s，每 20 次成功 ×1.5 恢复，连 3 次失败硬刹车 15 分钟（限速不是产品需求，WAF 由大哥侧处理，见 output/PVZ2-五项任务方案 §2.3）；② queues.mode=perPlugin → 每插件一条队列（answer/praise/share/comfort/interact/summon），答疑不再被夸奖堵住；③ maxQueues=32（perPost 模式下每帖一条的上限）；④ 各队列 concurrency=1 = 队列内严格串行；⑤ 同一帖由 mutexKey 串行。硬约束：worker 只发送（persist:false），记账全部由父进程做。回退：rateLimit.mode=fixed + perSecond=0.17 即恢复旧行为。"
+  },
+  "image": {
+    "enabled": true,
+    "skipIntents": [
+      "friendCode",
+      "tiangongCode"
+    ],
+    "bareCodeIsIntent": true,
+    "relevanceGate": {
+      "mode": "heuristic",
+      "shortTextLen": 30,
+      "longTextLen": 120,
+      "unknownAsRelevant": true
+    },
+    "comment": {
+      "enabled": true,
+      "shortTextLen": 10,
+      "maxPerRound": 6,
+      "note": "★ 2026-12-09（大哥口径，两次修正后）**评论级精准识图**。前提：评论里的图原来全链路没人看（image-recognition 只处理帖子级 footer_images），而「截图提问」最需要答疑。**规则是三档判定**（judgeCommentNeedReply）：① 先判**要不要回** —— 明确提问/在喊我们 → `need` → **读图**（图是回复依据）；② 判得出来**不用回**（纯客套「谢谢/哈哈/好的」、长文本纯感慨陈述）→ `not_need` → **不读**；③ **判不了**（纯图无字、太短又没信号，置信度不足）→ `unknown` → **读图**（图可能就是判据）。⚠️ 不是「短文本一律读图」——「谢谢」这种短客套判得出来不用回，就不该读。⚠️ 长文本判据必须用 looksExplicitQuestion 而非 looksLikeQuestion（后者「模糊默认当提问」，等于长文本一律读图）。maxPerRound 限每帖每轮读几条评论的图（不是图片张数），防热帖打爆调用量；识图结果共用图片缓存（168h）"
+    },
+    "ocr": {
+      "enabled": true,
+      "engine": "rapidocr",
+      "server": "htt<你的本机路径>",
+      "timeoutMs": 30000
+    },
+    "vision": {
+      "enabled": true,
+      "temperature": 0.3,
+      "maxTokens": 1200,
+      "timeoutMs": 90000,
+      "cacheTtlHours": 168
+    },
+    "features": {
+      "enabled": true,
+      "dir": "{{SKILL}}/assets/game-features",
+      "server": "htt<你的本机路径>",
+      "timeoutMs": 30000
+    },
+    "prefilter": {
+      "quality": true,
+      "vlmBinary": true,
+      "note": "quality=免费质量预筛（无图/过小/重复）；vlmBinary=先用 VLM 二分类问「这图有信息吗」，无信息就不做后续识别（省成本）。都可在 config 里关。"
+    },
+    "note": "图片识别（2026-11-16 设计；2026-11-24 识别能力拆成独立 skill image-recognition-ai-ocr，任务驱动、零领域耦合）。本 skill 只做三件业务事：①求码/加好友帖不读图（isCodeIntent）②正文长且明确→装饰配图不读（imageRelevance）③识别结果回灌 post.text（下游 QA匹配/联网搜索/LLM组答自动受益）。识图本身：本 skill 注入 PVZ2 看图 prompt + 传入 assets/game-features 模板库，调识图 skill recognize({tasks:['text','feature']})。服务端口：OCR/模板在识图 skill server.py（8791），检索重排在 rerank_server.py（8790）。结果缓存 data/image-cache.json（TTL cacheTtlHours）。服务未起/缺依赖/识图 skill 没装 → 各自降级跳过，不阻断答疑。取图实测：图在 moment.topic.footer_images[]，匿名+X-UA 可读，CDN 无防盗链。"
+  },
+  "llm": {
+    "enabled": true,
+    "note": "回复生成走 LLM（2026-11-04）。两条路子：①不填 apiKey → 复用 DSH 自己的模型配置（~/.dsh/profiles/web/cordis.patch.yml + ~/.dsh/.credentials.yaml），跟着你在 GUI 里切的模型走；②填 apiKey/baseURL/model → 用自己的（给其他成员用）。",
+    "apiKey": "",
+    "baseURL": "",
+    "model": "",
+    "api": "openai-completions",
+    "provider": "",
+    "reuseDsh": true,
+    "dailyCallCap": 300,
+    "usagePersist": true,
+    "dailyCallCapNote": "P4-e（2026-11-19）：每日 LLM 调用上限（0=不限）。超闸后 chat() 直接返回 {ok:false,error:'llm_daily_cap'}，调用方转人工不硬编。计数在 data/llm-usage.json（按 UTC 日期重置），日报会显示今日调用数。注意这与「发送量」是两个维度：发送由各通道 maxPerRun 管，这里管成本。",
+    "temperature": 0.85,
+    "maxTokens": 600,
+    "fallbackNote": "渠道顺序跟随 DSH 当前模型路由（不在 skill 写死模型名）；部分渠道强制 thinking，单次可能 30~90 秒，超时自动切下一个。",
+    "vision": {
+      "apiKey": "",
+      "baseURL": "",
+      "model": "",
+      "api": "openai-completions",
+      "maxTokens": 1200,
+      "note": "视觉渠道（图片识别 S4）：apiKey/baseURL/model 三项齐全 → 用他人自己的 VLM key；为空 → 跟随 DSH 路由挑 vision-capable 模型（isVisionModel 按能力词 vl/vision/omni 匹配，不写死模型名）。都无 → 降级跳过。"
+    }
+  }
+}
