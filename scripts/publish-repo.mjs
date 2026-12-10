@@ -79,6 +79,8 @@ const DEFAULT_FILES = [
   'scripts/doctor.mjs',
   'scripts/digest-catchup.mjs',
   'scripts/lib/digest-catchup.mjs',
+  'scripts/lib/official-docs.mjs',
+  'scripts/test-official-docs.mjs',
   'scripts/test-digest-catchup.mjs',
   'scripts/digest-catchup.mjs',
   'scripts/lib/digest-catchup.mjs',

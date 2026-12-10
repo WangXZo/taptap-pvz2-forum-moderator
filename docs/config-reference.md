@@ -195,6 +195,7 @@ schema 默认值  <  scripts/config.json  <  scripts/config.local.json  <  环�
 | 日志 | `logging.fileSink` | `boolean` | `true` | — | ★ 2026-12-08（P1-13）：开启后由程序**自己** append 到 logs\<name>.log（同步写、超 5MB 轮转 .1），不再依赖启动器的 stdout 重定向 —— 实测那条路会建了文件却一直 0 字节。⚠️ 开启后启动器不要再加 -RedirectStandardOutput（会重复写） |
 | TapTap-AI 第二取数源 | `taptapAi.enabled` | `boolean` | `true` | — | ★ 2026-12-08（v8 K12/V8-7）：与 websearch **并行**跑，任一拿到答案都进参考资料（同为二手信息、50% 置信度；冲突不聚合，都交 LLM 综合）。依赖 taptap-ai skill，未装则静默跳过；没登录会返回引导提示、不算错误 |
 | 补沉淀复查 | `catchup.enabled` | `boolean` | `true` | — | ★ 2026-12-10：把「评论晚到」的答案补沉淀进答疑库（**只写库、绝不发评论**，所以不会自我循环）。关掉后只能手动跑 `scripts/digest-catchup.mjs` |
+| 官方公告收录 | `official.enabled` | `boolean` | `true` | — | ★ 2026-12-10：官方账号发的活动公告/前瞻 → 自动落 `qa/资料/doc-official-<id>.md`（**用 CLI 读全文**再判，不看字数；不改写、不覆盖已有文件） |
 | TapTap-AI 第二取数源 | `taptapAi.allowAsk` | `boolean` | `true` | — | ⚠️ ask 会在 TapTap AI 侧**真实新建一条会话**（本 skill 尚无删除接口）→ 关掉就只做只读取数、不发问 |
 | TapTap-AI 第二取数源 | `taptapAi.askMaxPerRound` | `integer` | `2` | ≥ 0，≤ 20 | 每帖最多 1 次（靠 24h 去重保证），再加这一层每轮总量限制。0 = 本轮不发问 |
 | TapTap-AI 第二取数源 | `taptapAi.timeoutMs` | `integer` | `90000` | ≥ 5000，≤ 300000 | 流式读取上限；到点保留已收到的部分，并标记 timedOut |
@@ -807,6 +808,16 @@ config.json 的**顶层**标量（这一组的字段不带前缀，直接就是�
 - **`taptapAi.timeoutMs`** — 发问超时(ms)
   流式读取上限；到点保留已收到的部分，并标记 timedOut
   默认 `90000`
+
+### 官方公告收录 · `official`
+
+- **`official.enabled`** — 启用官方公告收录
+  ★ 2026-12-10：官方帖本来就在论坛 feed 里 → 复用现有抓取；命中官方账号后**用 CLI 读全文**（列表正文是 200 字截断，不能拿它判断），再判「像不像公告」，落 `qa/资料/doc-official-<momentId>.md`。**不改写、不覆盖**已有同名资料
+  默认 `true`
+- **`official.uids`** — 官方账号 uid 列表
+  官方号**大部分是整活** → 只收标题带【前瞻】/【公告】等且正文有活动要素、不含整活特征的帖
+  默认 `['742642281']`
+
 
 ### 补沉淀复查 · `catchup`
 

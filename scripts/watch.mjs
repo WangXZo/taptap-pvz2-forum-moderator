@@ -290,6 +290,9 @@ async function checkAndEnqueue() {
     if (fresh && typeof fresh === 'object' && !Array.isArray(fresh)) sceneSkips = fresh;
   } catch {}
   const queued = new Set(queue.map((q) => String(q.id)));
+  // 官方账号的帖子顺带收进来（→ 资料库）；只做收集，不影响入队判断
+  const officialFeedItems = [];
+  const officialSeen = new Set();
   const src = config.watch?.sources || {};
   const nowMs = Date.now();
   let scanned = 0;
@@ -368,7 +371,12 @@ async function checkAndEnqueue() {
   const considerItem = (it, fromSort) => {
     const m = it.moment || {};
     const id = String(m.id_str || '');
-    if (!id || queued.has(id)) return;
+    if (!id) return;
+    if (!officialSeen.has(id)) {
+      officialSeen.add(id);
+      officialFeedItems.push(it);
+    }
+    if (queued.has(id)) return;
     const p = state.posts[id];
     // 已经在库里处理过（老记录被搬进 SQLite 了，state.json 里没有）→ 不再重复处理
     if (!p && db && isHandled(db, state, id)) return;
@@ -771,6 +779,28 @@ async function checkAndEnqueue() {
       (parts.length ? `（${parts.join(' + ')}）` : '') +
       `，队列 ${queue.length} 条（新→旧）`
   );
+  // ---------- 官方公告 → 资料库（2026-12-10）----------
+  //   官方号的帖本来就在论坛 feed 里 → 复用现有抓取，不新增接口。
+  //   ⚠️ 大哥口径：官方号「大部分是整活」→ 只收「像公告」的（lib/official-docs.mjs 有闸）；
+  //      **不做更新**（同名跳过）；**不标前瞻状态**。
+  try {
+    if (config.official?.enabled !== false && officialFeedItems.length) {
+      const { ingestOfficialDocs } = await import('./lib/official-docs.mjs');
+      const { getMomentDetail } = await import('./lib/http.mjs');
+      const r2 = await ingestOfficialDocs({
+        items: officialFeedItems,
+        config,
+        detailFn: (mid) => getMomentDetail(mid, { config }),
+        docDir: resolve(dirname(config.paths.qaFile), '资料'),
+        doneFile: resolve(config.paths.dataDir || dirname(config.paths.qaFile), 'official-docs.json'),
+        log: (m) => console.log(m),
+      });
+      if (r2.created) console.log(`  [官方资料] 新收录 ${r2.created} 份`);
+    }
+  } catch (e) {
+    console.log(`  [官方资料] 失败（${e.message}）→ 跳过`);
+  }
+
   return { added: addedFeed + addedNotify, total: queue.length, scanned, notify: addedNotify, matched, state };
 }
 
