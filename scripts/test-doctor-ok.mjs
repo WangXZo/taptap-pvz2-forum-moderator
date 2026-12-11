@@ -107,6 +107,12 @@ console.log('\n=== ⑤b 「扩展有新版可用」不算故障（2026-12-11）=
     data: { extensionConnected: false, profiles: [], issues: [] },
   });
   check('没连上 → 不可用', doctorOk(fake(NO_CONN)).ok === false);
+
+  // ★ 实测形态（2026-12-11）：opencli 输出 = JSON + 后面两行人话，不是纯 JSON。
+  //   旧实现 `JSON.parse(text)` 整段解析必抛 → 判成不可用（mod-watch 启动即退出）。
+  const UPD_TAIL = UPD + '\n  Download: https://example.com/releases\n\n';
+  check('JSON 后面跟人话 → 仍判为可用', doctorOk(fake(UPD_TAIL)).ok === true);
+  check('JSON 前面有噪音 → 也认', doctorOk(fake('notice: hi\n' + UPD)).ok === true);
 }
 
 console.log('\n=== ⑥ opencli 2.x 参数语法转换（同一轮升级踩的第二个坑）===');

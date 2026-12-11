@@ -178,8 +178,27 @@ export function doctorOk(runner) {
   const d = runner.oc(['doctor'], { timeout: 45000 });
   const text = d.text || '';
   // 新版：JSON
+  //
+  // ★ 2026-12-11（实测）：opencli 的 doctor 输出**不是纯 JSON** —— 后面还跟着两行人话。
+  //   实测 799 字、9 行，形如 `{"ok":true,...}\n  Download: https://...\n\n`，
+  //   于是 `JSON.parse(text)` 整段解析必然抛错 → 退回旧正则 → 旧正则也匹配不到 →
+  //   **判成「opencli 不可用」**（mod-watch / review-watch 每次启动都退不出去）。
+  //   所以：先整段试，失败再用正则抠出第一段 `{...}` 再解析。
+  let j = null;
   try {
-    const j = JSON.parse(text);
+    j = JSON.parse(text);
+  } catch {
+    const mm = String(text).match(/\{[\s\S]*\}/);
+    if (mm) {
+      try {
+        j = JSON.parse(mm[0]);
+      } catch {
+        j = null;
+      }
+    }
+  }
+  try {
+    if (!j) throw new Error('not json');
     const data = j?.data || j;
     const connected =
       data?.extensionConnected === true ||
