@@ -7,4 +7,5 @@ updated: 2026-11-23
 source: https://www.taptap.cn/moment/873158827808130022
 ---
 
-找有折扣的渠道服，选tap也是神了
+## 要点
+- [50%] 找有折扣的渠道服，选tap也是神了
