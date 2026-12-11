@@ -75,6 +75,40 @@ console.log('\n=== ⑤ 坏了的输出不能崩 ===');
   check('半截 JSON → 不可用（不抛）', doctorOk(fake('{"ok":true,"data":{')).ok === false);
 }
 
+console.log('\n=== ⑤b 「扩展有新版可用」不算故障（2026-12-11）===');
+{
+  // 实测真实输出：ok:true + extensionConnected:true，但 issues 里有更新提示 →
+  // 旧判据把它当故障 → review-watch 每 2 分钟报一次 [FAIL] opencli 不可用。
+  const UPD = JSON.stringify({
+    ok: true,
+    data: {
+      cliVersion: '2.0.3',
+      daemonRunning: true,
+      extensionConnected: true,
+      extensionVersion: '1.0.27',
+      extensionOutdated: true,
+      latestExtensionVersion: '1.0.28',
+      profiles: [{ contextId: 'x', extensionConnected: true }],
+      issues: ['Extension update available: v1.0.27 -> v1.0.28'],
+    },
+  });
+  const r = doctorOk(fake(UPD));
+  check('只有「有更新」提示 → 判为可用', r.ok === true, JSON.stringify(r).slice(0, 200));
+  check('提示被带回 warned（可打 warn 不阻塞）', Array.isArray(r.warned) && r.warned.length === 1);
+
+  const REAL_BAD = JSON.stringify({
+    ok: true,
+    data: { extensionConnected: true, profiles: [{ extensionConnected: true }], issues: ['Extension crashed, please restart'] },
+  });
+  check('真故障 issue → 仍判不可用', doctorOk(fake(REAL_BAD)).ok === false);
+
+  const NO_CONN = JSON.stringify({
+    ok: true,
+    data: { extensionConnected: false, profiles: [], issues: [] },
+  });
+  check('没连上 → 不可用', doctorOk(fake(NO_CONN)).ok === false);
+}
+
 console.log('\n=== ⑥ opencli 2.x 参数语法转换（同一轮升级踩的第二个坑）===');
 {
   // 事故：opencli 2.0.3 把 browser 子命令的 session 从位置参数改成 --session 旗标。

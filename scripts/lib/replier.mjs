@@ -161,6 +161,18 @@ export function makeRunner({ opencliMain, session = 'tap' } = {}) {
  *   （回复/夸码/撮合/版主任务全废，日志只显示 `[FAIL] opencli 不可用`）。
  *   → 现在两种格式都认：优先解析 JSON，解析不了再退回旧正则。
  */
+/**
+ * 「无害提示」类 issue —— 不算故障
+ *
+ * ★ 2026-12-11（大哥）：原来要求 `issues` 必须**为空**才算可用。
+ *   但 opencli 只要发一个新版扩展，issues 里就会出现
+ *   `Extension update available: v1.0.27 → v1.0.28` —— 这是**提示**，不是故障，
+ *   却被判成「opencli 不可用」→ 回复/夸码/撮合/版主任务**整条浏览器通道静默全废**，
+ *   而 opencli 自己那份 JSON 里明明写着 `ok: true`（实测卡了半天才发现）。
+ *   现在：这类提示忽略，只有真有故障类 issue 时才判不可用。
+ */
+const HARMLESS_ISSUE = /update available|outdated|newer version|upgrade (is )?available|please update/i;
+
 export function doctorOk(runner) {
   if (!runner.available) return { ok: false, text: runner.reason };
   const d = runner.oc(['doctor'], { timeout: 45000 });
@@ -172,11 +184,20 @@ export function doctorOk(runner) {
     const connected =
       data?.extensionConnected === true ||
       (Array.isArray(data?.profiles) && data.profiles.some((p) => p?.extensionConnected === true));
-    if (j?.ok === true && connected && !(data?.issues || []).length) {
-      return { ok: true, text };
+    const issues = (data?.issues || []).map(String);
+    const blocking = issues.filter((x) => !HARMLESS_ISSUE.test(x));
+    if (j?.ok === true && connected && blocking.length === 0) {
+      // 提示类 issue（有新版可用）不阻塞，但带回去让调用方可以打一行 warn
+      return issues.length ? { ok: true, text, warned: issues } : { ok: true, text };
     }
     // JSON 但不通 → 直接判不可用（别再退回正则，避免误判）
-    return { ok: false, text, reason: 'doctor JSON 报扩展未连接' };
+    return {
+      ok: false,
+      text,
+      reason: blocking.length
+        ? `doctor 报故障：${blocking.join(' | ')}`
+        : 'doctor JSON 报扩展未连接',
+    };
   } catch {
     /* 不是 JSON → 走旧文本格式 */
   }
