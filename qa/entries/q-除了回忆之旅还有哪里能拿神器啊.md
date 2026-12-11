@@ -7,7 +7,6 @@ confidence: 65
 updated: 2026-12-11
 source: https://www.taptap.cn/moment/880237151571152162
 author: O(∩_∩)O
-signature: O(∩_∩)O
 split: true
 ---
 

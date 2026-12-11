@@ -12,13 +12,15 @@
 // 全程离线：db 用临时 SQLite 文件，detail / threadSource / append 全部注入。
 //
 // 跑法：node scripts/test-digest-catchup.mjs
-import { openDb, closeDb, upsertPost, updatePost, logEvent } from './lib/db.mjs';
+import { openDb, closeDb, upsertPost, updatePost, logEvent, hasEvent } from './lib/db.mjs';
 import { getCommentCount, setCommentCount } from './lib/post-records.mjs';
 import {
   listCatchupCandidates,
   runDigestCatchup,
   shouldCatchup,
   extractCommentCount,
+  isPermanentError,
+  PERMANENT_THRESHOLD,
   DIGEST_EVENT,
 } from './lib/digest-catchup.mjs';
 import { mkdtempSync, readFileSync, readdirSync, existsSync } from 'node:fs';
@@ -150,6 +152,55 @@ console.log('\n== ⑤ 幂等：已沉淀 → 不再进候选 ==');
   logEvent(db, 'P5', DIGEST_EVENT, { question: 'x' });
   const cands = listCatchupCandidates({ db, onlyPost: 'P5' });
   t('候选里没有它', cands.length === 0, JSON.stringify(cands.map((c) => c.id)));
+}
+
+// ── ⑤b 永久不可访问 → 记 2 次才收敛 ────────────────────────
+console.log('\n== ⑤b 永久错误：记 2 次就收敛 ==');
+{
+  t('认「你无权执行此操作」是永久错误', isPermanentError('API /moment/v3/detail 失败: 你无权执行此操作') === true);
+  t('认 404 是永久错误', isPermanentError('HTTP 404 not found') === true);
+  t('网络超时不算永久（要重试）', isPermanentError('timeout / ECONNRESET') === false);
+  t('阈值是 2（大哥口径）', PERMANENT_THRESHOLD === 2);
+
+  mkPost('P5b');
+  setCommentCount(db, 'P5b', 0);
+  const calls = { n: 0 };
+  const boom = async () => {
+    calls.n++;
+    throw new Error('API /moment/v3/detail 失败: 你无权执行此操作');
+  };
+  const mk = (detailFn) =>
+    runDigestCatchup({
+      config: cfg({}),
+      db,
+      state: null,
+      qa: [],
+      usage: { items: {} },
+      log: () => {},
+      dryRun: false,
+      onlyPost: 'P5b',
+      detailFn,
+      threadSourceFactory: () => ({ load: async () => ({ ok: true, comments: [] }) }),
+      appendFn: async () => ({ added: false }),
+    });
+
+  // 第 1 次：给一次机会（不收敛）
+  const r1 = await mk(boom);
+  t('第 1 次：跳过', r1.skipped === 1, JSON.stringify(r1));
+  t('第 1 次：不计 permanent', r1.permanent === 0, JSON.stringify(r1));
+  t('第 1 次：不落 digest 事件', hasEvent(db, 'P5b', DIGEST_EVENT) === false);
+  t('第 1 次后仍在候选（下轮再试）', listCatchupCandidates({ db, onlyPost: 'P5b' }).length === 1);
+
+  // 第 2 次：认定永久 → 收敛
+  const r2 = await mk(boom);
+  t('第 2 次：计入 permanent', r2.permanent === 1, JSON.stringify(r2));
+  t('第 2 次：落 digest 事件', hasEvent(db, 'P5b', DIGEST_EVENT) === true);
+  t('🔴 记满 2 次后不再进候选', listCatchupCandidates({ db, onlyPost: 'P5b' }).length === 0);
+
+  // 第 3 次：根本不会再被调用
+  const before = calls.n;
+  await mk(boom);
+  t('后续不再调用 detailFn', calls.n === before, before + ' -> ' + calls.n);
 }
 
 // ── ⑥ replied 的帖不走这条通道 ────────────────────────────

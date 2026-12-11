@@ -7,7 +7,6 @@ confidence: 50
 updated: 2026-12-03
 source: https://www.taptap.cn/moment/877365194563519132
 author: 某******学
-signature: 某******学
 split: false
 ---
 

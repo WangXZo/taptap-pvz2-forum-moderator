@@ -6,8 +6,7 @@ version: 通用
 confidence: 65
 updated: 2026-12-10
 source: https://www.taptap.cn/moment/880189033412560864
-author: 暴躁猪咪
-signature: 暴躁猪咪
+author: 暴******咪
 split: true
 ---
 

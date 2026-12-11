@@ -6,8 +6,7 @@ version: 通用
 confidence: 65
 updated: 2026-12-10
 source: https://www.taptap.cn/moment/880206973767780681
-author: 天魔
-signature: 天魔
+author: 天******魔
 split: true
 ---
 

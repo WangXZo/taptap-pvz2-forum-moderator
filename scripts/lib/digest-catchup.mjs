@@ -61,6 +61,45 @@ export function shouldCatchup(usage, { everyMinutes = 60, now = new Date() } = {
 /** 本通道会看的终态 —— 我们**没发过言**的那些 */
 export const CATCHUP_STATUSES = ['no_need', 'manual'];
 
+/** 「又被永久拒绝一次」的计数事件（不收敛，只留痕） */
+export const BLOCKED_EVENT = 'digest_blocked';
+
+/**
+ * 永久错误记满几次才收敛
+ *
+ * ★ 2026-12-11（大哥）：「记 2 次就收敛」
+ *   一次「你无权执行此操作」可能是误判/权限抖动，给第二次机会；
+ *   连续 2 次仍被拒 → 认定永久，落 digest 事件后彻底不再碰。
+ */
+export const PERMANENT_THRESHOLD = 2;
+
+/** 这帖被永久拒绝过几次（读 post_event 计数） */
+function blockedCount(db, postId) {
+  try {
+    const r = db
+      .prepare("SELECT COUNT(*) AS c FROM post_event WHERE post_id = ? AND kind = ?")
+      .get(String(postId), BLOCKED_EVENT);
+    return Number(r?.c || 0);
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * 是不是**永久性**错误（这帖已删/无权访问）→ 重试没有意义
+ *
+ * ★ 2026-12-11：实测有一帖（《【跟着戴夫学画画】…第一百六》）接口永久返回
+ *   `你无权执行此操作`，原来被当成临时失败 → **每 60 分钟白打一次 + 6s 退避重试**，
+ *   21 小时里重试了 21 次，永远不会收敛。
+ *   所以：永久错误 → 记一次 digest 事件（= 已处理）后彻底不再碰。
+ */
+export function isPermanentError(msg) {
+  const s = String(msg || '');
+  return /无权|无权限|不存在|已删除|已下线|审核不通过|does not exist|not[\s_-]?found|forbidden|\b403\b|\b404\b|\b410\b/i.test(
+    s
+  );
+}
+
 /** publish_time 兼容秒/毫秒两种单位 */
 function toSec(v) {
   const n = Number(v || 0);
@@ -160,7 +199,7 @@ export async function runDigestCatchup({
   detailFn = null,
   appendFn = null, // 测试注入：默认 appendQaEntry（避免测试触发 LLM 拆要点）
 } = {}) {
-  const st = { candidates: 0, checked: 0, grew: 0, added: 0, skipped: 0, items: [] };
+  const st = { candidates: 0, checked: 0, grew: 0, added: 0, skipped: 0, permanent: 0, items: [] };
   const cands = listCatchupCandidates({
     db,
     maxAgeDays: Number(config?.catchup?.maxAgeDays ?? 7),
@@ -183,7 +222,30 @@ export async function runDigestCatchup({
       const det = await detail(c.id);
       cur = extractCommentCount(det);
     } catch (e) {
-      log(`  [补沉淀] ${label} 取评论数失败（${e?.message || e}）→ 跳过`);
+      const msg = e?.message || String(e);
+      if (isPermanentError(msg)) {
+        // 永久不可访问：先记一次「被拒」，记满 PERMANENT_THRESHOLD 次才收敛（大哥 2026-12-11）
+        try {
+          logEvent(db, c.id, BLOCKED_EVENT, { stage: 'detail', error: msg });
+        } catch {
+          /* 留痕失败不影响判断 */
+        }
+        const hits = blockedCount(db, c.id);
+        if (hits >= PERMANENT_THRESHOLD) {
+          try {
+            logEvent(db, c.id, DIGEST_EVENT, { skipped: 'permanent', error: msg, attempts: hits });
+          } catch {
+            /* 忽略 */
+          }
+          log(`  [补沉淀] ${label} 永久不可访问（第 ${hits} 次：${msg}）→ 收敛，不再重试`);
+          st.permanent = (st.permanent || 0) + 1;
+        } else {
+          log(`  [补沉淀] ${label} 永久不可访问（第 ${hits}/${PERMANENT_THRESHOLD} 次：${msg}）→ 再给一次机会`);
+        }
+        st.skipped++;
+        continue;
+      }
+      log(`  [补沉淀] ${label} 取评论数失败（${msg}）→ 跳过（下轮再试）`);
       st.skipped++;
       continue;
     }
@@ -205,7 +267,30 @@ export async function runDigestCatchup({
       const loaded = await src.load({ momentId: c.id, limit: 30 });
       comments = loaded?.comments || [];
     } catch (e) {
-      log(`  [补沉淀] ${label} 拉评论失败（${e?.message || e}）→ 跳过`);
+      const msg = e?.message || String(e);
+      if (isPermanentError(msg)) {
+        // 永久不可访问：先记一次「被拒」，记满 PERMANENT_THRESHOLD 次才收敛（大哥 2026-12-11）
+        try {
+          logEvent(db, c.id, BLOCKED_EVENT, { stage: 'comments', error: msg });
+        } catch {
+          /* 留痕失败不影响判断 */
+        }
+        const hits = blockedCount(db, c.id);
+        if (hits >= PERMANENT_THRESHOLD) {
+          try {
+            logEvent(db, c.id, DIGEST_EVENT, { skipped: 'permanent', error: msg, attempts: hits });
+          } catch {
+            /* 忽略 */
+          }
+          log(`  [补沉淀] ${label} 永久不可访问（第 ${hits} 次：${msg}）→ 收敛，不再重试`);
+          st.permanent = (st.permanent || 0) + 1;
+        } else {
+          log(`  [补沉淀] ${label} 永久不可访问（第 ${hits}/${PERMANENT_THRESHOLD} 次：${msg}）→ 再给一次机会`);
+        }
+        st.skipped++;
+        continue;
+      }
+      log(`  [补沉淀] ${label} 拉评论失败（${msg}）→ 跳过（下轮再试）`);
       st.skipped++;
       continue;
     }

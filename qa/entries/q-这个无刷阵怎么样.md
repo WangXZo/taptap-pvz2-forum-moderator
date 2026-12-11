@@ -6,8 +6,7 @@ version: 通用
 confidence: 65
 updated: 2026-12-10
 source: https://www.taptap.cn/moment/880167642424411410
-author: 超级虫虫
-signature: 超级虫虫
+author: 超******虫
 split: false
 ---
 
