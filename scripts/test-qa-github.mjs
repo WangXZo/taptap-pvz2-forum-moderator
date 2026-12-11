@@ -195,6 +195,24 @@ if (process.env.QA_GH_LIVE === '1') {
   console.log('  (跳过：设置 QA_GH_LIVE=1 可跑真实 gh；沙盒内 spawn 会被拦)');
 }
 
+console.log('\n=== ⑨ 写回前必须脱敏（真实昵称不得进远端历史）===');
+{
+  const { runner, calls } = mkRunner({ content: { sha: 'newsha', path: 'qa/entries/x.md' } });
+  const r = createGithubRemote(cfg, { runner });
+  const raw = ['---', 'id: q-气笑了', 'question: 气笑了。', 'author: 天魔', 'signature: 天魔', '---', '', '## 要点', '- [65%] 在吗在吗？'].join('\n');
+  const res = await r.writeEntry('qa/entries/q-气笑了.md', raw, {});
+  t('writeEntry 成功', res.ok === true, JSON.stringify(res));
+  const put = calls.find((c) => c.hasInput);
+  t('PUT 带 body', Boolean(put));
+  if (put) {
+    const body = JSON.parse(String(put.input || '{}'));
+    const sent = Buffer.from(String(body.content || ''), 'base64').toString('utf8');
+    t('🔴 真实昵称没有进远端', !sent.includes('天魔'), sent.slice(0, 120));
+    t('已替换成遮罩形式', sent.includes('天******魔'), sent.slice(0, 120));
+    t('signature 行被整行去掉（内部字段）', !/signature/.test(sent), sent.slice(0, 160));
+  }
+}
+
 console.log(`\n结果：${pass} 通过 / ${fails.length} 失败`);
 if (fails.length) {
   for (const f of fails) console.log(`  ✗ ${f}`);

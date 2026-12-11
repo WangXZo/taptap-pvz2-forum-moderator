@@ -186,9 +186,28 @@ export function createGithubRemote(cfg = {}, opts = {}) {
      */
     async writeEntry(path, text, opts = {}) {
       const { branch: target = this.defaultBranch, sha: prevSha = null, message = 'chore: update qa entry' } = opts || {};
+      // ★ 2026-12-11（大哥）：**机器人写回 GitHub 前必须先脱敏**。
+      //   原来直接把原始条目推上去 → 远端（含提交历史）出现真实昵称：
+      //     `author: 天魔` / `signature: 天魔`（对比 publish 版是 `author: 天******魔`）
+      //   这正是「对外一律脱敏」要防的情况，而且写进历史后很难收回。
+      //   注意：只脱**推给远端的这一份**；本地 live 仍保留真实昵称（内部要用）。
+      let safeText = String(text || '');
+      try {
+        const { maskQa } = await import('../publish-repo.mjs');
+        if (typeof maskQa !== 'function') throw new Error('maskQa 不可用');
+        const masked = maskQa(safeText);
+        safeText = typeof masked === 'string' ? masked : String(masked?.text || '');
+        if (!safeText) throw new Error('maskQa 返回空');
+        // `signature:` 是本 skill 的内部字段（publish 从不发它），
+        // 但机器人序列化时会带出来、且值是真实昵称 → 写到远端前整行去掉。
+        safeText = safeText.replace(/^signature:.*\n?/gm, '');
+      } catch (e) {
+        // 脱敏失败 → **fail-closed**：宁可不写，也不把未脱敏内容推到远端
+        return { ok: false, error: `mask_failed: ${e.message}`, masked: false };
+      }
       const body = {
         message,
-        content: Buffer.from(String(text || ''), 'utf8').toString('base64'),
+        content: Buffer.from(safeText, 'utf8').toString('base64'),
         branch: target,
       };
       if (prevSha) body.sha = prevSha;
