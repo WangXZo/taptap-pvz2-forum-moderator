@@ -31,7 +31,7 @@ import { makeRunner, doctorOk } from './lib/replier.mjs';
 import { ensureSingleInstance } from './lib/single-instance.mjs';
 import { ACCOUNT_LOST_TEXT, shouldReplyReview } from './lib/review-guard.mjs';
 // ★ 2026-11-30：采集页规划抽成纯函数（原来埋在循环里，只能靠读日志猜）
-import { planScanPages, nextCursorPage } from './lib/review-cursor.mjs';
+import { windowState, findDuplicateReply } from './lib/review-window.mjs';
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
@@ -163,99 +163,141 @@ async function runOnce({ dryRun = false, scanOnly = false } = {}) {
 
   const st = loadState();
 
-  // ---------- ① 采集：从新到旧翻页，命中入队 ----------
-  //   分页参数是 **`from`（偏移量）**，不是 page/offset（2026-11-23 实测确认）：
-  //     from=0/10/20 各返回不同的一批；page/offset/page_num 全部无效（只返回第一页）。
-  //   翻到底（接口不再返回 next_page）就**回卷到 0**，于是「不设时间窗口」也能持续覆盖历史。
+  // ---------- ① 采集：按**时间窗口**扫，命中的入队 ----------
+  //   2026-12-11（大哥）：
+  //     「处理设置时间窗口，只处理 10 分钟~7 天。（10 分钟内、超过 7 天不处理。
+  //      这个放配置可能会改）不重复处理、即回复发送中包含相似相同内容（与我们的内容）不再重复处理。」
+  //     「且优先从新到旧、每 1 小时，重排队列。」
+  //
+  //   不再靠 from 游标往历史深处翻：接口 from 上限实测 9900（9910 起 400），更老的永远扫不到；
+  //   而且一圈 990 页 × 2 分钟 ≈ 33 小时，对「账号丢失/存档丢失」这类只出现在近期的评价毫无价值。
+  //   现在：每 REQUEUE_SECS（默认 1 小时）从最新一页开始扫，扫到「整页都早于窗口下界」就停，
+  //   然后重排队列（新→旧）。没到重排时间就只消费现有队列，不再打采集接口。
   const PER_PAGE = 10;
+  const WIN = {
+    minAgeMinutes: Number(AC.window?.minAgeMinutes ?? 10),
+    maxAgeDays: Number(AC.window?.maxAgeDays ?? 7),
+  };
+  const REQUEUE_SECS = Math.max(60, Number(AC.requeueEverySeconds ?? 3600));
+  const MAX_PAGES = Math.max(1, Number(AC.maxPagesPerScan ?? 40));
+  const OUR_TEXT = String(AC.text || ACCOUNT_LOST_TEXT);
+  const OUR_SIGN = AC.signature === false ? '' : SIGNATURE;
+  let probeBudget = Math.max(0, Number(AC.dedupeProbePerRound ?? 5));
   let scanned = 0;
   let queued = 0;
-  let reachedEnd = false;
-  let lastPage = Number(st.cursor.page || 0);
+  let tooNewSkipped = 0;
+  let dupSkipped = 0;
+  let stopReason = '';
 
-  // ★ 2026-11-30 修（真故障）：**每轮必须先扫第 0 页**。
-  //   原来只有 `page = cursor.page + i` —— 游标推到 172 时，
-  //   每轮看的都是第 1720 条**以前**的旧评价，最新评价要等一整圈才轮到
-  //   （一圈 ≈ 500 页 ≈ 8 小时）→ 评价守护实质变成「只巡检历史，不看守当下」。
-  //   实测证据：`from=1580 页 158：10 条（新入队 0）` 一路推到 `page 171`，
-  //            而第 0 页（最新）从没在本轮计划里出现过。
-  //   现在：第 0 页（最新）**每轮必扫**；游标只负责补历史覆盖。
-  const plan = planScanPages(st.cursor.page, SCAN_PAGES);
+  const lastReq = st.lastRequeueAt ? Date.parse(st.lastRequeueAt) : 0;
+  const needRequeue = !lastReq || Date.now() - lastReq >= REQUEUE_SECS * 1000;
 
-  for (const page of plan) {
-    lastPage = page;
-    const from = page * PER_PAGE;
-    const r = await api.reviewList({ appId: APP_ID, limit: PER_PAGE, sort: 'new', from });
-    if (!r.ok) {
-      // ★ 2026-11-30 修（真故障）：**400 = from 偏移量翻过头了**
-      //   原来这里只 log + break → **游标永远卡在这一页** → 守护变成空转
-      //   （实测卡了整整 5 天：11-25 卡在 from=10010，之后每轮都 400，
-      //     到 11-30 已经推到 from=25060 —— **一条评价都没再回过**）
-      //   为什么这是「到底」而不是「临时故障」：400 是**参数错误**（from 超上限），
-      //   不是网络/限流 → 重试同一个 from 永远还是 400。
-      //   修法：视同「已到底」→ 游标归零、从头重扫；
-      //   已处理过的评价在 st.reviews 里有记录 → 幂等门挡住，不会重复回。
-      if (String(r.error) === '400' || r.status === 400) {
-        log(`[采集] from=${from} 失败（400 = 翻过头了）→ 游标归零，从头重扫`);
-        reachedEnd = true;
+  if (needRequeue) {
+    // 重排 = 按窗口重新生成队列（旧队列清空：窗口内的会被重新扫到，窗口外的不该处理）
+    st.queue = [];
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const from = page * PER_PAGE;
+      const r = await api.reviewList({ appId: APP_ID, limit: PER_PAGE, sort: 'new', from });
+      if (!r.ok) {
+        // 400 = from 超上限（实测 9900 之后必 400）。窗口扫描本不该翻这么深，碰到就停，不当故障。
+        stopReason = String(r.error) === '400' || r.status === 400 ? 'from 超上限' : `接口失败 ${r.error}`;
+        log(`[采集] from=${from} 失败（${stopReason}）→ 停止本轮采集`);
         break;
       }
-      log(`[采集] from=${from} 失败（${r.error}）→ 本轮停止采集`);
-      break;
-    }
-    const list = r.list || [];
-    if (!list.length) {
-      log(`[采集] from=${from} 无数据 → 已到底，游标归零`);
-      reachedEnd = true;
-      break;
-    }
-    let fresh = 0;
-    for (const rv of list) {
-      scanned++;
-      const rec = st.reviews[rv.reviewId];
-      if (rec && TERMINAL.has(String(rec.status))) continue; // 已处理过
-      if (st.queue.some((q) => String(q.reviewId) === rv.reviewId)) continue; // 已在队列
-
-      const verdict = shouldReplyReview(rv, { skipScores: AC.skipScores || [] });
-      if (!verdict.reply) {
-        st.reviews[rv.reviewId] = {
-          status: 'no_need',
-          at: new Date().toISOString(),
-          score: rv.score,
-          why: verdict.why,
-          text: String(rv.text || '').slice(0, 100),
-        };
-        continue;
+      const list = r.list || [];
+      if (!list.length) {
+        stopReason = '无数据';
+        break;
       }
-      st.queue.push({
-        reviewId: rv.reviewId,
-        score: rv.score,
-        authorName: rv.authorName,
-        publishTime: rv.publishTime,
-        text: String(rv.text || '').slice(0, 200),
-        why: verdict.why,
-        queuedAt: new Date().toISOString(),
-      });
-      fresh++;
-      queued++;
-      log(`  [入队] ${rv.reviewId}（${rv.score}星 / ${rv.authorName || '?'}）${verdict.why}`);
-      log(`         「${String(rv.text || '').replace(/\s+/g, ' ').slice(0, 46)}」`);
-    }
-    log(`[采集] from=${from} 页 ${page}：${list.length} 条（新入队 ${fresh}）`);
-    // 接口明确没有下一页 → 到底了
-    if (!r.nextPage) {
-      log('[采集] 接口未再返回 next_page → 已翻到底');
-      reachedEnd = true;
-      break;
-    }
-    await sleep(Number(AC.pageDelayMs ?? 800));
-  }
-  // 游标推进：到底就回卷到第一页重新开始；否则接着往下翻
-  st.cursor.page = nextCursorPage(plan, reachedEnd);
-  st.cursor.lastScanAt = new Date().toISOString();
 
-  // 队列排序：**从新到旧**（大哥要求）
-  st.queue.sort((a, b) => Number(b.publishTime || 0) - Number(a.publishTime || 0));
+      let fresh = 0;
+      let outOfWindow = 0;
+      for (const rv of list) {
+        scanned++;
+        const ws = windowState(rv.publishTime, Date.now(), WIN);
+        if (ws === 'too_old') { outOfWindow++; continue; }
+        if (ws !== 'ok') { tooNewSkipped++; continue; } // too_new / unknown：太新或拿不到时间，不猜
+
+        const rec = st.reviews[rv.reviewId];
+        if (rec && TERMINAL.has(String(rec.status))) continue; // 已处理过
+        if (st.queue.some((q) => String(q.reviewId) === rv.reviewId)) continue; // 已在队列
+
+        // ② 重复内容：该评价下已有我们发的（相同/相似）→ 不再处理
+        const preview = Array.isArray(rv.previewComments) ? rv.previewComments : [];
+        let dup = findDuplicateReply({ comments: preview, ourText: OUR_TEXT, signature: OUR_SIGN });
+        if (!dup.duplicated && preview.length > 0 && probeBudget > 0) {
+          // 列表里的 review_comments 只是预览子集 → 用 by-review 精确校验（每轮限量）
+          probeBudget--;
+          try {
+            const pr = await api.hasReviewReplyText({ reviewId: rv.reviewId, text: OUR_TEXT });
+            if (pr.found) dup = { duplicated: true, why: 'by_review', hitId: pr.id };
+          } catch {
+            /* 校验失败按「没回过」处理，不误伤 */
+          }
+        }
+        if (dup.duplicated) {
+          st.reviews[rv.reviewId] = {
+            status: 'no_need',
+            at: new Date().toISOString(),
+            score: rv.score,
+            why: `already_replied(${dup.why})`,
+            text: String(rv.text || '').slice(0, 100),
+          };
+          dupSkipped++;
+          continue;
+        }
+
+        const verdict = shouldReplyReview(rv, { skipScores: AC.skipScores || [] });
+        if (!verdict.reply) {
+          st.reviews[rv.reviewId] = {
+            status: 'no_need',
+            at: new Date().toISOString(),
+            score: rv.score,
+            why: verdict.why,
+            text: String(rv.text || '').slice(0, 100),
+          };
+          continue;
+        }
+        st.queue.push({
+          reviewId: rv.reviewId,
+          score: rv.score,
+          authorName: rv.authorName,
+          publishTime: rv.publishTime,
+          text: String(rv.text || '').slice(0, 200),
+          why: verdict.why,
+          queuedAt: new Date().toISOString(),
+        });
+        fresh++;
+        queued++;
+        log(`  [入队] ${rv.reviewId}（${rv.score}星 / ${rv.authorName || '?'}）${verdict.why}`);
+        log(`         「${String(rv.text || '').replace(/\s+/g, ' ').slice(0, 46)}」`);
+      }
+      log(`[采集] from=${from} 页 ${page}：${list.length} 条（入队 ${fresh}，超窗 ${outOfWindow}）`);
+      // 整页都早于窗口下界 → 后面只会更早，停
+      if (outOfWindow === list.length) {
+        stopReason = '整页早于窗口下界';
+        break;
+      }
+      if (!r.nextPage) {
+        stopReason = '没有下一页';
+        break;
+      }
+      await sleep(Number(AC.pageDelayMs ?? 800));
+    }
+
+    // 重排：**优先从新到旧**（大哥要求）
+    st.queue.sort((a, b) => Number(b.publishTime || 0) - Number(a.publishTime || 0));
+    st.lastRequeueAt = new Date().toISOString();
+    log(
+      `[重排] 窗口 ${WIN.minAgeMinutes} 分钟~${WIN.maxAgeDays} 天 · 扫描 ${scanned} 条 · ` +
+        `队列 ${st.queue.length} 条（新→旧）· 太新跳过 ${tooNewSkipped} · 已回过跳过 ${dupSkipped}` +
+        (stopReason ? ` · 停止原因：${stopReason}` : '')
+    );
+  } else {
+    log(
+      `[队列] 距上次重排不到 ${Math.round(REQUEUE_SECS / 60)} 分钟 → 只消费现有队列（${st.queue.length} 条）`
+    );
+  }
 
   if (scanOnly) {
     saveState(st);
@@ -358,7 +400,7 @@ if (hasFlag('--status')) {
   console.log('评价守护状态');
   console.log(`  状态文件：${STATE_FILE}`);
   console.log(`  session ：${SESSION}　appId：${APP_ID}`);
-  console.log(`  游标页  ：${st.cursor.page ?? 0}　上次扫描：${st.cursor.lastScanAt || '-'}`);
+  console.log(`  时间窗口：${AC.window?.minAgeMinutes ?? 10} 分钟 ~ ${AC.window?.maxAgeDays ?? 7} 天　上次重排：${st.lastRequeueAt || '-'}　重排间隔：${Math.round(Number(AC.requeueEverySeconds ?? 3600) / 60)} 分钟`);
   console.log(`  已记录  ：${Object.keys(st.reviews).length} 条　${JSON.stringify(stat)}`);
   console.log(`  待回队列：${st.queue.length} 条`);
   for (const q of st.queue.slice(0, 10)) {

@@ -80,6 +80,8 @@ const DEFAULT_FILES = [
   'scripts/digest-catchup.mjs',
   'scripts/lib/digest-catchup.mjs',
   'scripts/lib/official-docs.mjs',
+  'scripts/lib/review-window.mjs',
+  'scripts/test-review-window.mjs',
   'scripts/test-official-docs.mjs',
   'scripts/test-digest-catchup.mjs',
   'scripts/digest-catchup.mjs',

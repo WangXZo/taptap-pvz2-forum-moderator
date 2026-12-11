@@ -947,6 +947,54 @@
               "default": true,
               "label": "带签名"
             },
+            "window": {
+              "type": "object",
+              "default": {},
+              "label": "时间窗口",
+              "description": "只处理落在这个窗口内的评价（2026-12-11 大哥定）。太新的不动、太旧的不追；按时间窗口扫，不再靠 from 游标深翻历史。",
+              "fields": {
+                "minAgeMinutes": {
+                  "type": "number",
+                  "default": 10,
+                  "min": 0,
+                  "max": 1440,
+                  "label": "最小年龄（分钟）",
+                  "description": "默认 10：10 分钟内的评价不处理（可能刚有互动）"
+                },
+                "maxAgeDays": {
+                  "type": "number",
+                  "default": 7,
+                  "min": 1,
+                  "max": 90,
+                  "label": "最大年龄（天）",
+                  "description": "默认 7：超过 7 天的评价不处理"
+                }
+              }
+            },
+            "requeueEverySeconds": {
+              "type": "number",
+              "default": 3600,
+              "min": 60,
+              "max": 86400,
+              "label": "重排队列间隔（秒）",
+              "description": "默认 3600（每 1 小时）：按窗口重扫并重排队列（优先从新到旧）；没到点只消费现有队列"
+            },
+            "maxPagesPerScan": {
+              "type": "number",
+              "default": 40,
+              "min": 1,
+              "max": 200,
+              "label": "单次最多翻几页",
+              "description": "窗口扫描的页数上限（每页 10 条）；扫到「整页早于窗口下界」会提前停"
+            },
+            "dedupeProbePerRound": {
+              "type": "number",
+              "default": 5,
+              "min": 0,
+              "max": 50,
+              "label": "每轮去重探测上限",
+              "description": "列表里的 review_comments 只是预览子集；命中不了时用 by-review 精确校验，这里限每轮次数，避免打爆接口"
+            },
             "skipScores": {
               "type": "array",
               "default": [],

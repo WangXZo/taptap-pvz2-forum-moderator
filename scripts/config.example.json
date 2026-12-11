@@ -442,6 +442,14 @@
       "everySeconds": 120,
       "scanPages": 2,
       "signature": true,
+      "window": {
+        "minAgeMinutes": 10,
+        "maxAgeDays": 7,
+        "note": "★ 2026-12-11（大哥）：只处理落在这个窗口内的评价。10 分钟内太新不碰（可能刚有互动）；超过 7 天不追（专项值守只看近期）。两个值都可能调整 → 改这里即可。"
+      },
+      "requeueEverySeconds": 3600,
+      "maxPagesPerScan": 40,
+      "dedupeProbePerRound": 5,
       "skipScores": []
     },
     "note": "评价（review）这里分两件事，别混：①enabled / autoAnalyze / lowScoreMax = 只读分析 + 低分提醒（2026-11-19，默认关，那条通道绝不自动回复）；②accountLost = 「账号丢失 / 存档丢失」专项自动回复（2026-11-23 大哥要求：官方客服口径固定文案，每轮只回 1 条、从新到旧、不设时间窗口、按队列持续消化、不设总量上限，带签名）。review-watch.mjs 只做第②件。accountLost.enabled=false 立刻停，不影响论坛链路；skipScores 可填星级（如 [1,5]）让某些星级不自动回。"
