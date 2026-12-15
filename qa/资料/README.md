@@ -24,7 +24,7 @@
 | **商店 / 抽卡系统** | `doc-<系统>.md` | `doc-panini-treasure.md`（潘妮秘宝） |
 | **活动 / 赛季** | `doc-event-<活动>.md` | `doc-event-halloween.md` · `doc-duel-rewards.md`（赛季奖励） |
 | **流程指引** | `doc-<场景>.md` | `doc-account-recovery.md`（账号找回） |
-| **术语表** | `doc-glossary*.md` | `doc-glossary-plants.md`（植物缩写）· `doc-glossary-phrases.md`（操作口诀） |
+| **术语表** | `doc-glossary*.md` | `doc-glossary-plants.md`（植物缩写）· `doc-glossary-phrases.md`（操作口诀）· `doc-glossary-zombies.md`（僵尸黑话） |
 
 **活动类必须带时间范围**：在 frontmatter 写 `scope:`，否则下个赛季的人不知道这数据是哪期的。
 
@@ -102,6 +102,7 @@ source: https://…               # 可选：出处链接
 | `doc-glossary-plants.md` | 植物缩写（大哥/原大/电大/原葵…） |
 | `doc-glossary-phrases.md` | 操作口诀（甜甜魔甘甘…） |
 | `doc-glossary-items.md` | 局内道具 · 挂件 · 碎片类型（万能 vs 定向） |
+| `doc-glossary-zombies.md` | 僵尸黑话（冰车 = 冰车僵尸…）：玩家用 2 个字叫敌人时别往植物上想 |
 
 ---
 
