@@ -62,6 +62,12 @@ const authorMark = (c) => {
   if (!uid || !TEAM_IDS.includes(uid)) return '';
   return uid === MY_ID ? ' ★我' : ' ★队友';
 };
+// ★ 2026-12-15：把 `reply_to` 打出来 —— 「回复 @某人」在平台侧就是这个字段。
+//   诊断「我们的回复没 @ 到人」时，这里一眼就能看出归属有没有写进去。
+const replyToMark = (c) => {
+  const n = String(c?.reply_to?.name || '');
+  return n ? ` ↳回复@${n}` : '';
+};
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function cmdFetch() {
@@ -74,9 +80,9 @@ async function cmdFetch() {
     console.log(`\n================ 帖子 ${id} ================`);
     console.log(`链接：https://www.taptap.cn/moment/${id}`);
     for (const x of c.list || []) {
-      console.log(`[${x.id_str}] ${x.author?.name}(${x.author?.id})${authorMark(x)}: ${flattenContents(x.contents)}`);
+      console.log(`[${x.id_str}] ${x.author?.name}(${x.author?.id})${authorMark(x)}${replyToMark(x)}: ${flattenContents(x.contents)}`);
       for (const ch of x.child_posts || []) {
-        console.log(`    └ [${ch.id_str}] ${ch.author?.name}(${ch.author?.id})${authorMark(ch)}: ${flattenContents(ch.contents)}`);
+        console.log(`    └ [${ch.id_str}] ${ch.author?.name}(${ch.author?.id})${authorMark(ch)}${replyToMark(ch)}: ${flattenContents(ch.contents)}`);
       }
     }
     await sleep(1800);

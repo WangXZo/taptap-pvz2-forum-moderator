@@ -240,7 +240,6 @@ const DEFAULT_FILES = [
   'scripts/lib/multi-queue.mjs',
   'scripts/lib/inspect-send.mjs',
   'scripts/lib/inspect-samples.mjs',
-  'scripts/lib/review-cursor.mjs',
   'scripts/workers/send-worker.mjs',
   'scripts/plugins/comfort.mjs',
   'scripts/plugins/share.mjs',
@@ -285,6 +284,7 @@ const DEFAULT_FILES = [
   'scripts/test-multi-queue.mjs',
   'scripts/test-sent-comment-ids.mjs',
   'scripts/test-mention-node.mjs',
+  'scripts/test-reply-to.mjs',
   'scripts/test-revisit.mjs',
   'scripts/lib/revisit.mjs',
   'scripts/test-core-send-layer.mjs',
@@ -490,6 +490,19 @@ export function maskValue(s) {
 const PUBLIC_ALIASES = ['大肥鱼', '肥鱼', '鱼八股', '吃白米饭的'];
 
 /**
+ * 公开账号昵称（**不是个人隐私**）—— 官方版主号 / 机构号
+ *
+ * 为什么单独列：答疑库会把「提问者昵称」抽成敏感串去扫全仓库，
+ * 而官方号也会在论坛提问（例：官方号发活动帖 → 沉淀时记了它的 author），
+ * 于是它被当成「玩家昵称」扫到 → 产出的文档/测试里一提它就报真值。
+ *
+ * 但它和玩家昵称不同：**社区里人人可见、是机构身份的公开名称**，
+ * 写进代码与文档只是事实描述，不构成个人隐私（同 PUBLIC_ALIASES 的道理）。
+ * 所以这份名单只做「不扫描」，不做「脱敏」。
+ */
+const PUBLIC_ACCOUNTS = ['拓维游戏'];
+
+/**
  * 路径占位符（★ 2026-12-10 大哥：「代码里不要拿占位符当路径值，要赋给变量，变量名一看就懂」）
  *
  * 这些**只在「生成给外人看的文档/示例配置」时**作为替换文本使用，**从不被当成真实路径去访问**。
@@ -562,10 +575,20 @@ function meaningfulName(name) {
  *   ③ 天宫码（JFA + 7 位）—— 是具体玩家的码，不该进公开仓库
  *   ④ **正文里**出现的同一个真实昵称 → 一并遮（否则从正文漏出去）
  *
- * ⚠️ 2026-11-10 补：拿到「摘自」里的真实昵称后，还要把**正文里**的同一昵称一起替换掉 ——
- *    玩家会在答案正文里被提到（例：「依******梦补充过：……」），
- *    只遮「摘自」行的话，昵称照样从正文漏出去。
- *    没信息量的昵称（`123`、`我`）不遮也不扫 —— 否则整个仓库都是误报。
+ * ⚠️ 2026-12-15（大哥：「不能全文替换，需要防止昵称攻击污染正文」）：
+ *    **删掉了原来的「正文全文替换」**（`out.split(name).join(maskValue(name))`）。
+ *
+ *    为什么必须删：昵称是**玩家可控输入**。有人把昵称注册成「冰车」「💎」「在吗」，
+ *    全文替换就会把整篇答案改写 —— 这不是脱敏，是把内容交给陌生人。
+ *    而且替换是有序的：遮完 A 可能改变 B 的匹配位置，越遮越乱。
+ *
+ *    实测依据（267 条答疑库全量扫描）：正文提到自己昵称的 **0 处**。
+ *    也就是说这段代码**从来没有真正发挥过作用**，只留下风险。
+ *
+ *    现在的姿势：**正文一个字不动**；昵称仍进 `names`（敏感串名单）——
+ *    万一将来正文真的写了真实昵称，**发布体检会当场拦下**（报错让人处置），
+ *    而不是让脚本自作主张去改正文。
+ *    没信息量的昵称（`123`、`我`）字段值照样遮，但不进名单 —— 否则全库误报。
  *
  * 不动的：`- 来源：https://...`（可追溯性，不是个人信息）、问题正文、答案正文、
  *        帖子标题里带的关卡号（公开内容）。
@@ -584,7 +607,13 @@ export function maskQa(text) {
     if (!name) return prefix + rest;
     if (name.includes('*')) return prefix + rest; // 已经遮过 → 保持幂等，别二次遮
     if (/官方/.test(badge)) return prefix + rest; // 官方账号名（如「植物大战僵尸2（官方）」）公开，不遮不扫
-    if (!meaningfulName(name)) return prefix + rest; // `123`/`我` 这种不遮（遮了没法读，也不算隐私）
+    if (PUBLIC_ACCOUNTS.includes(name)) return prefix + rest; // 游戏公司官方账号（大哥 2026-12-15：保留）
+    // ★ 2026-12-15（大哥：「对真实玩家昵称进行脱敏」）：
+    //   `123` / `…………` 这类**也是真实玩家昵称**（实测 live 里确有其人），
+    //   字段值本身照样遮；但**不进 names**（不进敏感串名单）——
+    //   否则 `123`/`我` 会在全仓库正文里误伤一片，扫描直接不可用。
+    //   两件事分开：字段要不要遮（隐私） ≠ 要不要拿去扫全库（误报率）。
+    if (!meaningfulName(name)) return prefix + maskValue(name) + badge;
     names.add(name);
     return prefix + maskValue(name) + badge;
   });
@@ -597,7 +626,9 @@ export function maskQa(text) {
     const name = String(rest).trim();
     if (!name) return prefix + rest;
     if (name.includes('*')) return prefix + rest; // 已遮过 → 幂等
-    if (!meaningfulName(name)) return prefix + rest; // `。。。`/`O(∩_∩)O` 这种无信息量
+    if (PUBLIC_ACCOUNTS.includes(name)) return prefix + rest; // 游戏公司官方账号：保留，不当玩家昵称遮
+    // 同上：字段值一律遮；只是不进 names（避免 `123`/`我` 在全库正文误伤）
+    if (!meaningfulName(name)) return prefix + maskValue(name);
     names.add(name);
     return prefix + maskValue(name);
   });
@@ -606,11 +637,9 @@ export function maskQa(text) {
   out = out.replace(/\b(?:and|ios)[A-Za-z0-9]{8}\b/g, (m) => maskValue(m));
   out = out.replace(/\bJFA[A-Za-z0-9]{7}\b/g, (m) => maskValue(m));
 
-  // ④ 正文里出现的同一个昵称 → 一并遮掉（否则从正文漏出去）
-  for (const name of names) {
-    if (!out.includes(name)) continue;
-    out = out.split(name).join(maskValue(name));
-  }
+  // ④ **不再做正文全文替换**（2026-12-15，大哥：防止昵称攻击污染正文）
+  //   `names` 照旧返回 → 由 `scanPersonal` 当敏感串扫全仓库：
+  //   正文真写到真实昵称时**拦下来报错**，不自动改写。宁可发布失败，也不能被昵称改写内容。
 
   return { text: out, names: [...names] };
 }
@@ -1180,7 +1209,8 @@ async function main() {
     ...(runCfg.summon?.aliases || []).filter((a) => !PUBLIC_ALIASES.includes(a)),
     ...(runCfg.teamUserIds || []),
     ...realCodes, // 真实好友码（玩家个人数据，用户 2026-10-30）
-    ...qaNames, // 答疑库里「摘自」的玩家昵称（脱敏时抽出来的）
+    // 答疑库里「摘自」的玩家昵称（脱敏时抽出来的）—— 官方号昵称不算个人隐私，排除
+    ...qaNames.filter((n) => !PUBLIC_ACCOUNTS.includes(n)),
   ].filter(Boolean);
   const hits = await scanPersonal(REPO, secrets);
   if (hits.length) {

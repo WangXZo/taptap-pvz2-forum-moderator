@@ -52,7 +52,6 @@ const STATE_FILE = AC.stateFile || `${config.paths?.dataDir || 'data'}/review-st
 const SESSION = String(AC.session || 'tapreview');
 const APP_ID = AC.appId || config.appId;
 const EVERY_SECONDS = Math.max(30, Number(AC.everySeconds ?? 120));
-const SCAN_PAGES = Math.max(1, Number(AC.scanPages ?? 2)); // 每轮翻几页（每页 10 条）
 const SIGNATURE = config.reply?.signature || '';
 const ENABLED = AC.enabled !== false;
 

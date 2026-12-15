@@ -240,16 +240,18 @@ export default {
           log(`  [拦截] 《${String(r.title || '').slice(0, 18)}》的互动回复被护栏拦下（${blocked}）→ 不发`);
           break;
         }
-        // T29（2026-11-20）：@ 改成**官方 mention 节点**（真 @，会触发对方通知）。
-        //   正文不再拼纯文本 @名字；名字 + user_id 一起交给发送层生成 mention 节点。
-        const mentions = [];
-        if (target.mention) {
-          const mid = String(target.mentionId || cand.authorId || '');
-          mentions.push({ id: mid, name: target.mention });
-          if (!mid) {
-            log(`  [降级] 《${String(r.title || '').slice(0, 18)}》@${target.mention} 缺 user_id → 只能纯文本 @（不触发通知）`);
-          }
-        }
+        // ★★ 2026-12-15（大哥报「回复时脚本不会 @ 对应的人」）：改成**平台原生归属**。
+        //
+        //   原来这里构造 mention 节点，但两头都断了：
+        //     · 提示词明确让模型「正文里不要写 @ 和对方名字」
+        //     · 正文又过了一遍 `stripLeadingMention`（去掉开头的 @）
+        //     · 而 `buildContentsWithMentions*` 只在**正文里找到 `@名字`** 时才生成节点
+        //   ⇒ 实际永远生成 0 个节点，等于一个都没 @（传了也是死参数）。
+        //
+        //   平台真正的「回复 @某人」是接口字段 `reply_to_id`（CLI：`reply_to_reply_id`）。
+        //   实测帖 881881558045165473 的子回复列表：玩家的 3 条 `reply_to` 都有值，
+        //   我们发的 3 条全是 `null` —— 因为我们一直把它传成空串。
+        const replyToId = String(target.replyToId || '');
         let text = stripLeadingMention(gen.text);
         const atChk = assertSingleMention(text, target.mention);
         if (!atChk.ok) {
@@ -272,7 +274,8 @@ export default {
           //   → 判定用 `__self__`、落库用真实 authorId，读写键分叉，哨兵白触发。
           playerKey: playerKey(cand, { teamIds, config }),
           mention: target.mention || '',
-          mentions,
+          /** ★ 2026-12-15：被回复的评论 id（"回复 @某人"），取代原来不生效的 mentions */
+          replyToId,
           priority: 60,
           mutexKey: `post:${r.id}`,
           // ★★ 2026-12-09：**插件路径也要记 interactCounts** ——

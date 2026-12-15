@@ -525,19 +525,28 @@ export function createTapCli({
 
     /**
      * 发楼中楼（在某一级回复下）
-     * @param {object} o {appId, momentId, parentReplyId, contents}
+     *
+     * ★ 2026-12-15：「回复 @某人」在平台侧由 `reply_to_reply_id` 表达 ——
+     *   不传 → 返回的 `reply_to` 是 `null` → 界面上不显示 @、对方收不到
+     *   「回复了你」的通知。实测帖 881881558045165473 子回复列表：
+     *   玩家的 3 条都带 `reply_to`，我们的 3 条全是 `null`。
+     *
+     *   两参数的分工（CLI 帮助原文）：
+     *     `parent_reply_id`    父回复 ID，**必须是该帖的一级回复**（挂载点）
+     *     `reply_to_reply_id`  被回复的回复 ID，**可为任意层级但需同帖**（@ 谁）
+     *
+     * @param {object} o {appId, momentId, parentReplyId, contents, replyToReplyId}
+     * @param {string} [o.replyToReplyId] 被回复的那条评论 ID（不传 = 不指定）
      */
-    createChildReply({ appId, momentId, parentReplyId, contents }) {
-      return call(
-        'create-community-moment-reply-child',
-        {
-          ...scope(appId),
-          moment_id: String(momentId),
-          parent_reply_id: String(parentReplyId),
-          contents: String(contents),
-        },
-        { write: true },
-      );
+    createChildReply({ appId, momentId, parentReplyId, contents, replyToReplyId = '' }) {
+      const payload = {
+        ...scope(appId),
+        moment_id: String(momentId),
+        parent_reply_id: String(parentReplyId),
+        contents: String(contents),
+      };
+      if (replyToReplyId) payload.reply_to_reply_id = String(replyToReplyId);
+      return call('create-community-moment-reply-child', payload, { write: true });
     },
   };
 }

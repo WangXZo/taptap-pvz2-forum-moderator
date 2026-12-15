@@ -934,14 +934,6 @@
               "max": 3600,
               "label": "轮询间隔(秒)"
             },
-            "scanPages": {
-              "type": "integer",
-              "default": 2,
-              "min": 1,
-              "max": 20,
-              "label": "每轮翻页数",
-              "description": "每页 10 条；从新到旧扫，命中才入队"
-            },
             "signature": {
               "type": "boolean",
               "default": true,

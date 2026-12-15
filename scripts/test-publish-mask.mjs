@@ -60,17 +60,38 @@ t('抽到带短横线昵称', r2.names.some((n) => n.includes('测试昵称乙')
 {
   const QA_TRIVIAL = '## 问：z\n- 摘自：123（答疑智多星）\n---\n正文里的「我」字很多\n';
   const rt = maskQa(QA_TRIVIAL);
-  t('纯数字昵称不遮（不构成隐私）', rt.text.includes('摘自：123'), rt.text);
-  t('纯数字昵称不进敏感串名单', !rt.names.includes('123'), JSON.stringify(rt.names));
+t('纯数字昵称：字段值照样遮（它也是真实玩家昵称）', !rt.text.includes('摘自：123'), rt.text);
+t('纯数字昵称遮罩形态正确', rt.text.includes('摘自：1******3'), rt.text);
+t('昵称虽遮，但不进敏感串名单（否则全库误伤）', !rt.names.includes('123'), JSON.stringify(rt.names));
 }
 
-// ---------- 2c. 正文里出现同一个真实昵称 → 也要遮（2026-11-10） ----------
-// 只遮「摘自」行的话，玩家昵称照样从答案正文漏出去
+// ---------- 2c. 正文绝不被昵称改写（2026-12-15 大哥：防止昵称攻击污染正文） ----------
+//   昵称是玩家可控输入。全文替换 = 把答案内容交给陌生人改写。
 {
   const QA_BODY = '## 问：w\n- 摘自：测试昵称丙（成就党）\n---\n测试昵称丙补充过：这关要用冰车。\n';
   const rb = maskQa(QA_BODY);
-  t('正文里的同一昵称也被遮', !rb.text.includes('测试昵称丙'), rb.text);
-  t('正文其余内容保留', rb.text.includes('补充过：这关要用冰车。'), rb.text);
+  t('★ 正文保持原样（不做全文替换）', rb.text.includes('测试昵称丙补充过：这关要用冰车。'), rb.text);
+  t('★ 但昵称进了敏感串名单（由扫描拦截，不自动改）', rb.names.includes('测试昵称丙'), JSON.stringify(rb.names));
+  t('字段行仍然遮罩', !/摘自：测试昵称丙/.test(rb.text), rb.text);
+
+  // 昵称撞技术名词的极端情况：正文里有 5 个「冰车」，一个字都不能变
+  const NASTY = '## 问：n\n- 摘自：冰车（成就党）\n---\n冰车冰车冰车，冰车流最强，冰车打僵王。\n';
+  const rn = maskQa(NASTY);
+  t('★ 昵称 = 技术名词时，正文里的它不被替换', (rn.text.match(/冰车/g) || []).length === 5, rn.text);
+  t('★ 该昵称进名单 → 发布体检会拦', rn.names.includes('冰车'));
+}
+
+// ---------- 2d. 游戏公司官方账号：保留不遮（大哥 2026-12-15） ----------
+//   官方账号是机构号（社区公开名称），不是玩家；版主则是个人，照常脱敏。
+{
+  const QA_OFFICIAL = '## 问：o\nauthor: 拓维游戏\n---\n正文\n';
+  const ro = maskQa(QA_OFFICIAL);
+  t('★ 官方账号 author 保留原样', ro.text.includes('author: 拓维游戏'), ro.text);
+  t('★ 官方账号不进敏感串名单', !ro.names.includes('拓维游戏'), JSON.stringify(ro.names));
+
+  const QA_MOD = '## 问：m\nauthor: 某版主大人\n---\n正文\n';
+  const rm = maskQa(QA_MOD);
+  t('★ 版主昵称照常脱敏（个人身份）', !rm.text.includes('某版主大人') && rm.text.includes('某******人'), rm.text);
 }
 
 // ---------- 3. maskQa：码 ----------

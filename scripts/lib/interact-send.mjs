@@ -41,6 +41,11 @@ export async function sendInteractReply({
   /** T29：[{id,name}] —— 官方 mention 节点（真 @，会触发对方通知） */
   mentions = [],
   /**
+   * ★ 2026-12-15：被回复的那条评论 ID（"回复 @某人"靠它表达）。
+   *   同层楼中楼必传 —— 不传时平台 `reply_to` 为 null，对方收不到通知。
+   */
+  replyToId = '',
+  /**
    * ★★ 2026-12-09：本次回复**覆盖了几条评论**（合并组大小，默认 1）。
    *   用于 `interactCounts` 累加 —— 合并组要按 N 计，不能只 +1。
    */
@@ -61,6 +66,7 @@ export async function sendInteractReply({
     via,
     log,
     mentions,
+    replyToId,
     cli,
   });
 

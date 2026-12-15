@@ -2836,16 +2836,13 @@ export async function runOnce({
             parentId: c.target?.parentId || '',
             text: c.text,
             url: r.url,
-            // ★★ 2026-12-09（大哥指出「脚本没有 @ 玩家」）：**把 replyTargetFor 算好的 @ 传下去**。
-            //   原来这里没传 `mentions` → sendInteractReply 用默认 `[]` →
-            //   `replyTargetFor` 明明给了 `mentionId`/`mention`，却一次都没生效。
-            //   ⚠️ `replyTargetFor` 的设计是：level 1（回一级回复的楼中楼）**故意不 @**
-            //      （挂在对方那条下面，对方本来就有通知）；level>1（同层楼中楼）才 @。
-            //      所以只在 `mentionId` 有值时才构造。
-            mentions:
-              c.target?.mentionId && c.target?.mention
-                ? [{ id: String(c.target.mentionId), name: String(c.target.mention) }]
-                : [],
+            // ★★ 2026-12-15：**@ 改成平台原生的 reply_to**（路径与插件版一致）。
+            //   原来传 `mentions`（mention 节点）—— 但正文里根本没有 `@名字`
+            //   （提示词禁止写、`stripLeadingMention` 还会再清一次），
+            //   构造节点时找不到锚点 ⇒ 永远是 0 个节点，一次都没 @ 出去。
+            //   `replyToId` = 被回的那条评论 id：level 1 为空（挂在对方那条下，天然有通知），
+            //   level>1（同层并排）才需要显式指人。
+            replyToId: String(c.target?.replyToId || ''),
             // ★ S2（2026-12-07 · P1-10）：写键与读键同源（teamIds 由 playerKey 从 config 自动取）
             playerKey: playerKey(c, { config }),
             runner: irunner,

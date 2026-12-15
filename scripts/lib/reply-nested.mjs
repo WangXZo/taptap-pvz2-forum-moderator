@@ -143,6 +143,14 @@ export async function replyToComment({
   log = () => {},
   /** T29：[{id,name}] —— 用官方 mention 节点表达 @（真 @，触发对方通知） */
   mentions = [],
+  /**
+   * ★ 2026-12-15：被回复的那条评论 ID ——「回复 @某人」的真实表达方式。
+   *
+   *   为什么不是正文写 `@名字`：平台把归属记在 `reply_to` 字段里，
+   *   正文是纯说话内容（玩家自己的回复正文里也没有 @，见帖 881881558045165473）。
+   *   同层楼中楼不传这个 id → `reply_to` 为 null → 对方收不到「回复了你」的通知。
+   */
+  replyToId = '',
   /** 2026-11-27：可选注入 CLI 实例（走三级降级时用） */
   cli = null,
 }) {
@@ -150,7 +158,11 @@ export async function replyToComment({
   const emojiName = marks.length ? marks[marks.length - 1].name : null;
 
   if (dryRun) {
-    return { ok: true, stage: 'dry_run', detail: { url, commentId, body: plainText, emoji: emojiName } };
+    return {
+      ok: true,
+      stage: 'dry_run',
+      detail: { url, commentId, replyToId: replyToId ? String(replyToId) : '', body: plainText, emoji: emojiName },
+    };
   }
   if (!commentId) return { ok: false, stage: 'no_comment_id' };
 
@@ -184,6 +196,8 @@ export async function replyToComment({
             momentId,
             parentReplyId: String(commentId),
             contents: payload,
+            // ★ 2026-12-15：带上「在回哪条」，否则平台 reply_to=null（不显示 @、不通知）
+            replyToReplyId: replyToId ? String(replyToId) : '',
           });
           if (!cr?.ok) {
             // ★ 同上：把原因带出去，便于日志定位
@@ -207,6 +221,7 @@ export async function replyToComment({
               verified: Boolean(newId),
               newCommentId: newId,
               parentCommentId: String(commentId),
+              replyToId: replyToId ? String(replyToId) : '',
               body: stripEmojiMarks(cappedCli).trim(),
             },
           };
@@ -227,7 +242,14 @@ export async function replyToComment({
         if (!ensured?.ok) return { ok: false, error: ensured?.error || 'origin_failed' };
         // 平台限制：楼中楼回复同样 ≤1000 字符 → 发送前裁一次
         const capped = clampReply(text, { signature: config?.reply?.signature || '' });
-        const ar = await api.childComment({ momentId, parentId: String(commentId), text: capped, mentions });
+        const ar = await api.childComment({
+          momentId,
+          parentId: String(commentId),
+          text: capped,
+          mentions,
+          replyToId,
+        });
+        if (ar?.replyToDropped) log('      [接口] reply_to_id 被拒 → 已退回「不指定人」重发');
         if (!ar?.ok) return { ok: false, error: `${ar?.status || ''} ${ar?.error || ''}`.trim() || 'api_failed' };
         log(`      [接口] 楼中楼已发送（表情 ${ar.emojiHit || 0} 个${ar.commentId ? `，id=${ar.commentId}` : ''}）`);
         return {
@@ -240,6 +262,7 @@ export async function replyToComment({
             // ★ S1（2026-12-07）：新发 id 与被回复 id 分键（理由见 CLI 分支注释）
             newCommentId: ar.commentId || '',
             parentCommentId: String(commentId),
+            replyToId: replyToId ? String(replyToId) : '',
             body: stripEmojiMarks(capped).trim(),
           },
         };

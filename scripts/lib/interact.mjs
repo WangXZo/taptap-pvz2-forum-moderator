@@ -405,7 +405,13 @@ export function decideInteraction(cand, { counts = {}, config = {}, teamIds = []
  *   官方 @ 节点要 `info:{id, name}`，id 就是对方的 user_id。
  *   只给名字的话只能拼纯文本 `@名字` —— **不触发对方通知**、不可点击。
  *
- * @returns {{mode:'post'|'nested', parentId:string, mention:string, mentionId:string, label:string}}
+ * ⚠️ `replyToId` 是 2026-12-15 加的（大哥报「脚本不会 @ 互动的人」）：
+ *   平台表达「回复 @某人」靠的是接口字段 `reply_to_id`（CLI: `reply_to_reply_id`），
+ *   **不是**正文里写 `@名字`。实测帖 881881558045165473：玩家自己的回复都带
+ *   `reply_to`，我们的回复全是 `null` —— 因为发送层一直把这个字段传成空串。
+ *   ⇒ 同层楼中楼必须把「被回的那条子回复 id」带下去。
+ *
+ * @returns {{mode:'post'|'nested', parentId:string, mention:string, mentionId:string, replyToId:string, label:string}}
  */
 export function replyTargetFor(cand) {
   const level = Number(cand?.level || 1);
@@ -416,6 +422,8 @@ export function replyTargetFor(cand) {
       parentId: String(cand.commentId || ''),
       mention: '',
       mentionId: '',
+      // 挂载点就是对方那条，平台天然能看出层级 → 不需要再指 reply_to
+      replyToId: '',
       label: '该回复的楼中楼',
     };
   }
@@ -425,6 +433,8 @@ export function replyTargetFor(cand) {
     parentId: String(cand.parentId || ''),
     mention: String(cand.author || ''),
     mentionId: String(cand.authorId || ''),
+    // ★ 同层并排 → 只能靠 reply_to 说明「在回哪一条」，否则对方收不到通知
+    replyToId: String(cand.commentId || ''),
     label: '同层楼中楼（@对方）',
   };
 }

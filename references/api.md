@@ -240,9 +240,22 @@ form: moment_id=<19位字符串>
 POST /webapiv2/moment-comment/v1/create-child?X-UA=<urlencoded>
 form: moment_id=<19位字符串>          帖子 id
       parent_id=<被回复的一级评论 id>   ← 不是 parent_post_id！
-      reply_to_id=                     传空串
+      reply_to_id=<被回复的那条评论 id> 「在回谁」——可任意层级，需同帖
       contents=<JSON 字符串>           富文本节点数组，和一级评论同格式
 ```
+
+⚠️ **`reply_to_id` 不是废字段**（2026-12-15 更正）：它就是平台「回复 @某人」的归属。
+传空串 = 不指定人 —— 界面上不显示 @、对方也收不到「回复了你」的通知。
+实测帖 `881881558045165473` 的子回复列表：
+
+```
+408324045 玩家 → reply_to = { name: '枫之谷_XZo' }   ← 玩家在页面上点了「回复」
+408323848 我们 → reply_to = null                     ← 我们传了空串
+```
+
+所以**同层楼中楼必须把被回的那条评论 id 填进去**（`replyToComment({ replyToId })`）。
+正文里**不需要**再写 `@名字`：玩家自己的回复正文也没有 @，归属全在这个字段。
+官方 CLI 对应参数叫 `reply_to_reply_id`（`parent_reply_id` 仍必须是**一级回复**）。
 
 真实 cURL 的表单部分（**凭据已脱敏**，实际由页面 Cookie 提供）：
 

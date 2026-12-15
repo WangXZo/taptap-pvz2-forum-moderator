@@ -5,6 +5,88 @@
 
 ---
 
+## 2026-12-15 补丁：清死代码 +「@ 互动对象」改走平台原生 `reply_to`
+
+### ① 回复互动玩家时不 @ 对方（大哥报的现场）
+
+现象：`https://www.taptap.cn/moment/881881558045165473` 里我们回的几条，界面上看不出在回谁。
+
+根因不是文案，是**接口字段**。平台用 `reply_to_id`（CLI：`reply_to_reply_id`）
+记录「在回哪一条」，我们从 2026-11-02 起就一直传空串。
+
+| 证据 | 内容 |
+|---|---|
+| 玩家的回复 | `408324045` / `408335515` / `408325751` → `reply_to = {name, user_id}` 有值 |
+| 我们的回复 | `408323848` / `408325839` / `408335634` → `reply_to = null` |
+
+另一条**一直是死参数**的旧路：mention 节点。
+提示词明确让模型「正文不要写 @」，正文又过 `stripLeadingMention`，
+而 `buildContentsWithMentions*` 只在**正文里找到 `@名字`** 时才生成节点
+⇒ 节点数恒为 0，一次都没 @ 出去。
+
+改法（一条链路贯通）：
+
+| 层 | 改动 |
+|---|---|
+| `lib/interact.mjs` | `replyTargetFor()` 新增 `replyToId`：同层楼中楼 = 被回的那条评论 id；一级回复的楼中楼 = 空（挂载点本身就是对方那条，天然有通知） |
+| `plugins/interact.mjs` | plan 用 `replyToId` 取代 `mentions`（后者在此路径永不生效） |
+| `lib/send-layer.mjs` / `lib/interact-send.mjs` | 透传 `plan.replyToId` |
+| `lib/reply-nested.mjs` | CLI 档 → `replyToReplyId`；接口档 → `replyToId`，且被拒时**退回「不指定人」重发**（宁可少个 @，不能发不出去） |
+| `lib/taptap-cli.mjs` | `createChildReply({ replyToReplyId })` → `reply_to_reply_id`（不传就不带该键） |
+| `lib/taptap-api.mjs` | `childComment({ replyToId })` → `reply_to_id` 不再恒空 |
+| `post-admin.mjs fetch` | 打印 `↳回复@名字`，以后一眼能验 |
+
+正文**不塞 @ 名字**：玩家自己的回复正文里也没有 @，归属全在 `reply_to`；再塞反而双重 @。
+
+### ② 清掉无人使用的残留
+
+| 删的 | 为什么 |
+|---|---|
+| `review.accountLost.scanPages`（config + schema + `SCAN_PAGES` 常量） | 评价守值改按时间窗口扫之后**没有任何读取点**，纯残留 |
+| `scripts/lib/review-cursor.mjs` + `test-review-watch.mjs` 的「采集页规划」整段 | 同上，`from` 游标深翻已被窗口扫描取代 |
+| `人工命令说明.md` 里「游标卡上限 → 删 `data/review-cursor.json`」 | 机制已不存在，照做会找不到文件 |
+
+### ③ 脱敏口径（大哥 2026-12-15 定）
+
+| 对象 | 处理 |
+|---|---|
+| 游戏公司官方账号（如 `拓维游戏`） | **保留**：不遮、不扫 —— 是公司机构号，社区公开名称 |
+| 版主昵称（个人身份） | 正常脱敏 |
+| 玩家昵称（含 `123`、`…………` 这类没信息量的） | 正常脱敏 |
+| 我们自己的助手别称 | 保留（既有约定，`PUBLIC_ALIASES`） |
+
+修掉一处漏：`maskQa` 原来对「不含 2 个汉字」的昵称**整个跳过** →
+`author: 123`（live 里确有其人，`user_id` 771406825）原样进了仓库。
+现在**字段值一律遮**，只是**不进敏感串名单** ——
+否则 `123` / `我` 会在全仓库正文里误伤一片、扫描直接不可用。
+「要不要遮」和「要不要拿去扫全库」是两件事。
+
+测试示例仍用虚构昵称（大哥确认可以），真实昵称从不写进源码。
+
+**删掉「正文全文替换」**（大哥：不能全文替换，要防止昵称攻击污染正文）：
+
+```diff
+- for (const name of names) {
+-   out = out.split(name).join(maskValue(name));   // ← 昵称是玩家可控输入
+- }
++ // 正文一个字不动；昵称仍进敏感串名单 → 发布体检发现就报错，不自动改写
+```
+
+昵称是**陌生人能改的输入**：注册成「冰车」「在吗」就能把整篇答案改写；
+逐个替换还会互相改变匹配位置，越遮越乱。
+实测全量扫描 267 条答疑库：正文提到自己昵称的 **0 处** ——
+这段代码从没真正起过作用，只留下风险。
+现在改成**拦截而不是改写**：正文真写到真实昵称 → 发布当场失败，由人处置。
+
+### ④ 测试
+
+新增 `scripts/test-reply-to.mjs`（29 条）：`replyTargetFor` 的归属决策、CLI `--data`
+里真的出现 `reply_to_reply_id`、不传时不出现、`replyToComment` 透传与回传、
+接口档 `reply_to_id` 取值与降级重发、发送层 `plan.replyToId` 全链路。
+全量 **125 套 / 0 失败**。
+
+---
+
 ---
 
 ## v2.10.0 — v8 实施：三道去环 + 取消数量闸 + 合并回复 / 父链 / 评论级识图（2026-12-03 ~ 12-10）

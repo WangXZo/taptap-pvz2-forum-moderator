@@ -139,30 +139,5 @@ t('from 非数字归零', normalizeListParams({ appId: 54031, from: 'abc' }).fro
 t('limit 超上限被夹到 10', normalizeListParams({ appId: 54031, limit: 99 }).limit === 10);
 t('sort 默认 new', normalizeListParams({ appId: 54031 }).sort === 'new');
 
-// ---------- 采集页规划（★ 2026-11-30 真故障修复） ----------
-//   故障：原来每轮只从 `cursor.page` 往后扫 → 游标到 172 时看的全是
-//        第 1720 条以前的旧评价，**最新评价要等游标绕一整圈（≈8 小时）才轮到**
-//        → 「评价守护」退化成「只巡检历史，不看守当下」。
-//   锁定：无论游标在哪，本轮第一页**必须是第 0 页**。
-console.log('\n== 采集页规划（每轮必扫最新页）==');
-{
-  const { planScanPages, nextCursorPage } = await import('./lib/review-cursor.mjs');
-
-  const deep = planScanPages(172, 2);
-  t('★ 游标 172 时仍从第 0 页（最新）开始', deep[0] === 0, JSON.stringify(deep));
-  t('★ 同时带上历史页 172', deep.includes(172), JSON.stringify(deep));
-  t('每轮页数 = scanPages', deep.length === 2, String(deep.length));
-  t('页号不重复', new Set(deep).size === deep.length, JSON.stringify(deep));
-
-  t('scanPages=1 → 只扫最新页', JSON.stringify(planScanPages(9, 1)) === '[0]');
-  t('游标 0 时不重复加 0', JSON.stringify(planScanPages(0, 2)) === '[0,1]');
-  t('scanPages=3 → 0 + 两页历史', JSON.stringify(planScanPages(5, 3)) === '[0,5,6]');
-  t('游标非法值当 0 处理', JSON.stringify(planScanPages('abc', 2)) === '[0,1]');
-
-  t('到底 → 游标归零重扫', nextCursorPage([0, 172], true) === 0);
-  t('没到底 → 游标推到历史页之后', nextCursorPage([0, 172], false) === 173);
-  t('只扫一页 → 游标 +1', nextCursorPage([0], false) === 1);
-}
-
 console.log(fails.length ? `\n✗ ${fails.length} 项失败：\n  ${fails.join('\n  ')}` : `\n全部通过（${pass} 项）`);
 process.exit(fails.length ? 1 : 0);

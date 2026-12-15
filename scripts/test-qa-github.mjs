@@ -199,7 +199,7 @@ console.log('\n=== ⑨ 写回前必须脱敏（真实昵称不得进远端历史
 {
   const { runner, calls } = mkRunner({ content: { sha: 'newsha', path: 'qa/entries/x.md' } });
   const r = createGithubRemote(cfg, { runner });
-  const raw = ['---', 'id: q-气笑了', 'question: 气笑了。', 'author: 天魔', 'signature: 天魔', '---', '', '## 要点', '- [65%] 在吗在吗？'].join('\n');
+  const raw = ['---', 'id: q-气笑了', 'question: 气笑了。', 'author: 某玩家', 'signature: 某玩家', '---', '', '## 要点', '- [65%] 在吗在吗？'].join('\n');
   const res = await r.writeEntry('qa/entries/q-气笑了.md', raw, {});
   t('writeEntry 成功', res.ok === true, JSON.stringify(res));
   const put = calls.find((c) => c.hasInput);
@@ -207,8 +207,9 @@ console.log('\n=== ⑨ 写回前必须脱敏（真实昵称不得进远端历史
   if (put) {
     const body = JSON.parse(String(put.input || '{}'));
     const sent = Buffer.from(String(body.content || ''), 'base64').toString('utf8');
-    t('🔴 真实昵称没有进远端', !sent.includes('天魔'), sent.slice(0, 120));
-    t('已替换成遮罩形式', sent.includes('天******魔'), sent.slice(0, 120));
+    t('🔴 真实昵称没有进远端', !sent.includes('某玩家'), sent.slice(0, 120));
+    // 昵称经 maskValue → 首字 + 6 个 * + 尾字（换样例值时必须同步这条期望）
+    t('已替换成遮罩形式', sent.includes('某******家'), sent.slice(0, 120));
     t('signature 行被整行去掉（内部字段）', !/signature/.test(sent), sent.slice(0, 160));
   }
 }

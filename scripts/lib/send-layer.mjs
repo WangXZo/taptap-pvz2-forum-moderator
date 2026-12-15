@@ -230,6 +230,8 @@ export function createSendLayer(impl = {}) {
           log,
           /** T29：@ 目标（id + 名字）→ 官方 mention 节点 */
           mentions: plan.mentions || [],
+          /** ★ 2026-12-15：被回复的评论 id → 平台 reply_to（"回复 @某人"） */
+          replyToId: plan.replyToId || '',
           cli,
           // ★ N-1（2026-12-08）：没拿到新发 id 时回查接口要用 myUserId
           config,

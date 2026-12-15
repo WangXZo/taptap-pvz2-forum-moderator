@@ -188,7 +188,7 @@ export function createGithubRemote(cfg = {}, opts = {}) {
       const { branch: target = this.defaultBranch, sha: prevSha = null, message = 'chore: update qa entry' } = opts || {};
       // ★ 2026-12-11（大哥）：**机器人写回 GitHub 前必须先脱敏**。
       //   原来直接把原始条目推上去 → 远端（含提交历史）出现真实昵称：
-      //     `author: 天魔` / `signature: 天魔`（对比 publish 版是 `author: 天******魔`）
+      //     `author: <真实昵称>` / `signature: <真实昵称>`（对比 publish 版是遮罩形式）
       //   这正是「对外一律脱敏」要防的情况，而且写进历史后很难收回。
       //   注意：只脱**推给远端的这一份**；本地 live 仍保留真实昵称（内部要用）。
       let safeText = String(text || '');

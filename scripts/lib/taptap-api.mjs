@@ -500,8 +500,9 @@ export function makeTapApi({ runner, log = () => {}, intervalMs = 0 } = {}) {
   /**
    * 发楼中楼（夸奖/喊话用）：parentId 是被回复的一级评论 id
    * @param mentions [{id,name}]：T29 —— 官方 mention 节点（真 @）
+   * @param replyToId 2026-12-15：被回复的那条评论 id → `reply_to_id`
    */
-  async function childComment({ momentId, parentId, text, contents, emoji = true, mentions = [] }) {
+  async function childComment({ momentId, parentId, text, contents, emoji = true, mentions = [], replyToId = '' }) {
     let payload = contents;
     let emojiHit = 0;
     let mentionHit = 0;
@@ -520,20 +521,27 @@ export function makeTapApi({ runner, log = () => {}, intervalMs = 0 } = {}) {
       }
     }
     // ⚠️ 参数名是 `parent_id`（2026-11-02 用真实 cURL 校准，之前猜的 `parent_post_id` 是错的）
-    //    `reply_to_id` 传空串（真实 cURL 就是空的）
+    // ★ 2026-12-15：`reply_to_id` 不再恒空 —— 它就是「回复 @某人」的归属字段。
+    //   平台靠它生成 `reply_to`（显示 + 通知）；空串 = 不指定人。
     const base = {
       moment_id: String(momentId),
       parent_id: String(parentId),
       reply_to_id: '',
       contents: payload,
     };
-    const res = await post('/webapiv2/moment-comment/v1/create-child', base);
+    const replyTo = replyToId ? String(replyToId) : '';
+    let res = await post('/webapiv2/moment-comment/v1/create-child', { ...base, reply_to_id: replyTo });
+    // 带 reply_to_id 被拒 → 退回不指定人再发一次（宁可少一个 @，也不能发不出去）
+    if (!res.ok && replyTo) {
+      res = await post('/webapiv2/moment-comment/v1/create-child', base);
+      res.replyToDropped = true;
+    }
     if (!res.ok && (emojiHit || mentionHit)) {
       // 表情/mention 节点可能不被这个接口接受 → 退回纯文本再试一次
       const plain = await post('/webapiv2/moment-comment/v1/create-child', {
         moment_id: String(momentId),
         parent_id: String(parentId),
-        reply_to_id: '',
+        reply_to_id: replyTo,
         contents: buildContents(stripEmojiMarks(text)),
       });
       plain.emojiFallback = true;
