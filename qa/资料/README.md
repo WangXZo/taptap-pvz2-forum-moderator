@@ -24,7 +24,7 @@
 | **商店 / 抽卡系统** | `doc-<系统>.md` | `doc-panini-treasure.md`（潘妮秘宝） |
 | **活动 / 赛季** | `doc-event-<活动>.md` | `doc-event-halloween.md` · `doc-duel-rewards.md`（赛季奖励） |
 | **流程指引** | `doc-<场景>.md` | `doc-account-recovery.md`（账号找回） |
-| **术语表** | `doc-glossary*.md` | `doc-glossary-plants.md`（植物缩写）· `doc-glossary-phrases.md`（操作口诀）· `doc-glossary-zombies.md`（僵尸黑话） |
+| **术语表** | `doc-glossary*.md` | `doc-glossary-plants.md`（植物）· `doc-glossary-zombies.md`（僵尸）· `doc-glossary-items.md`（道具/装扮/神器）· `doc-glossary-phrases.md`（口诀）· `doc-glossary-gameplay.md`（玩法黑话） |
 
 **活动类必须带时间范围**：在 frontmatter 写 `scope:`，否则下个赛季的人不知道这数据是哪期的。
 
@@ -99,10 +99,11 @@ source: https://…               # 可选：出处链接
 | `doc-panini-treasure.md` | 潘妮秘宝刷新节奏、与潘妮小店的区分 |
 | `doc-activity-rules.md` | 活动通用规则：三阶段（爆料/公告/进行中）、时长规律 |
 | `doc-account-recovery.md` | 账号 / 存档丢失自查流程 + 官方客服 QQ |
-| `doc-glossary-plants.md` | 植物缩写（大哥/原大/电大/原葵…） |
-| `doc-glossary-phrases.md` | 操作口诀（甜甜魔甘甘…） |
-| `doc-glossary-items.md` | 局内道具 · 挂件 · 碎片类型（万能 vs 定向） |
+| `doc-glossary-plants.md` | 植物缩写（大哥/原大/电大/原葵/军炮/塔黄/猴子/菜问/宇宙系…） |
+| `doc-glossary-phrases.md` | 操作口诀（甜甜魔甘甘、魔甘=后三步） |
+| `doc-glossary-items.md` | 局内道具 · 挂件 · 碎片 · 装扮（超装/伴生皮）· 神器（豆藤=魔豆神器） |
 | `doc-glossary-zombies.md` | 僵尸黑话（冰车 = 冰车僵尸…）：玩家用 2 个字叫敌人时别往植物上想 |
+| `doc-glossary-gameplay.md` | 玩法黑话：卡波（延迟出怪）· 凹（追极限）· 刷僵尸/无刷阵 · 打桩 · 世界/星系 |
 
 ---
 

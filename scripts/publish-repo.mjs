@@ -19,6 +19,7 @@
 //   node scripts/publish-repo.mjs --repo <dir> --files a.mjs,b.mjs   # 只同步指定文件
 
 import { readFile, writeFile, copyFile, mkdir, readdir, rm, stat } from 'node:fs/promises';
+import { readdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -1204,13 +1205,43 @@ async function main() {
   // 体检②：发布目录里不能有真值
   const runCfg = JSON.parse(await readFile(join(SKILL, 'scripts/config.json'), 'utf8'));
   const realCodes = await collectRealCodes();
+
+  /**
+   * ★ 2026-12-15：**撞常用词组的昵称**不能当全库敏感串。
+   *
+   * 实例：live 里真的有个玩家昵称叫「植物和僵尸」（`q-无尽求助.md` 的 author）。
+   * 于是「顶飞范围内的植物和僵尸」这种**机制描述**一出现就报真值 —— 这不是泄露，是误报。
+   * 昵称是玩家可控输入，**可以撞任何常用词**（冰车、植物和僵尸、在吗…），
+   * 逐个往白名单里加是补不完的。
+   *
+   * 判据用「是否出现在资料库正文里」：
+   *   资料库（`qa/资料/*.md`）是人维护的机制文档，写的是通用词；
+   *   真实玩家昵称**不会**出现在那里（实测：正文提昵称 0 处）。
+   *   出现在 → 判为通用词 → **不纳入全库扫描**；
+   *   但它的**字段行照样被遮**（隐私处理不受影响）。
+   */
+  let docCorpus = '';
+  try {
+    const docDir = join(SKILL, 'qa', '资料');
+    for (const f of readdirSync(docDir)) {
+      if (!f.endsWith('.md')) continue;
+      docCorpus += await readFile(join(docDir, f), 'utf8');
+    }
+  } catch {
+    docCorpus = '';
+  }
+  const universalNames = qaNames.filter((n) => n && docCorpus.includes(n));
+  if (universalNames.length) {
+    console.log(`\n· 通用词昵称不入扫描名单（仍遮字段）：${universalNames.join('、')}`);
+  }
+
   const secrets = [
     runCfg.myUserId,
     ...(runCfg.summon?.aliases || []).filter((a) => !PUBLIC_ALIASES.includes(a)),
     ...(runCfg.teamUserIds || []),
     ...realCodes, // 真实好友码（玩家个人数据，用户 2026-10-30）
     // 答疑库里「摘自」的玩家昵称（脱敏时抽出来的）—— 官方号昵称不算个人隐私，排除
-    ...qaNames.filter((n) => !PUBLIC_ACCOUNTS.includes(n)),
+    ...qaNames.filter((n) => !PUBLIC_ACCOUNTS.includes(n) && !docCorpus.includes(n)),
   ].filter(Boolean);
   const hits = await scanPersonal(REPO, secrets);
   if (hits.length) {
