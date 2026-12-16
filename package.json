@@ -14,7 +14,7 @@
   },
   "scripts": {
     "doctor": "node scripts/doctor.mjs",
-    "install": "node scripts/install.mjs",
+    "setup": "node scripts/install.mjs",
     "start": "node scripts/watch.mjs",
     "dry-run": "node scripts/watch.mjs --dry-run",
     "once": "node scripts/collect.mjs --dry-run",

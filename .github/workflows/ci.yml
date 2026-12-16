@@ -23,8 +23,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: 装依赖
-        run: npm ci || npm install
+      # ★ 2026-12-16：本项目**没有第三方运行时依赖**（全用 node 内置模块），
+      #   这步只是给将来加依赖留的位置。
+      #   `--ignore-scripts` 是必须的：`scripts/install.mjs` 是**交互式安装器**
+      #   （会去检查 opencli / taptap-cli），在 CI 里必然 exit 1。
+      #   ⚠️ 已把它从 package.json 的 `install` 键改名为 `setup` ——
+      #   `install` 是 npm **保留生命周期名**，任何 `npm install` 都会触发它。
+      - name: 装依赖（当前无第三方依赖）
+        run: npm ci --ignore-scripts --no-audit --no-fund || true
       # ★ 2026-12-16：仓库**故意不带真实** `scripts/config.json`（含凭据，只发 config.example.json），
       #   但有一批测试要读它来校验「配置与 schema 不脱节」这类前提 →
       #   产物里直接 ENOENT，CI 一路红。
