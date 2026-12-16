@@ -634,6 +634,13 @@ export function maskQa(text) {
     return prefix + maskValue(name);
   });
 
+  // ①-c **`signature:` 行直接删掉**（2026-12-16，真实漏洞）
+  //   live 自动沉淀的条目会写 `signature: 真实玩家昵称`（答案原作者的署名）。
+  //   这是**内部溯源字段**，对读者没有意义，而且它会绕过 ①-b：
+  //   实测 `q-妙趣横生.md` → `author` 已遮成 `靳******年`，`signature` 却还是原样。
+  //   处理方式与 `lib/qa-github.mjs` 的 `writeEntry` 对齐：**整行去掉**。
+  out = out.replace(/^signature:[^\r\n]*\r?\n/gm, '');
+
   // ② 好友码 / ③ 天宫码 → 统一遮罩
   out = out.replace(/\b(?:and|ios)[A-Za-z0-9]{8}\b/g, (m) => maskValue(m));
   out = out.replace(/\bJFA[A-Za-z0-9]{7}\b/g, (m) => maskValue(m));
@@ -1214,18 +1221,34 @@ async function main() {
    * 昵称是玩家可控输入，**可以撞任何常用词**（冰车、植物和僵尸、在吗…），
    * 逐个往白名单里加是补不完的。
    *
-   * 判据用「是否出现在资料库正文里」：
-   *   资料库（`qa/资料/*.md`）是人维护的机制文档，写的是通用词；
-   *   真实玩家昵称**不会**出现在那里（实测：正文提昵称 0 处）。
+   * 判据用「是否出现在人写文档里」：`qa/资料/` + `references/`。
+   *   这些是维护者写的机制/流程文档，里面是通用词；真实玩家昵称**不会**出现在那里。
+   *   ⚠️ **不能用 `docs/`** —— `docs/evidence/01-facts.md` 是**从答疑库生成的证据**，
+   *      本身就带着玩家昵称，拿它当判据等于"用泄露内容证明不是泄露"（试过一次，误放过真昵称）。
    *   出现在 → 判为通用词 → **不纳入全库扫描**；
    *   但它的**字段行照样被遮**（隐私处理不受影响）。
+   *
+   * 实例二：「无求」—— 某个玩家昵称叫这个，而 `references/历史/skill-full.md` 里
+   * 「无求贴不处理」指的是「没人求码的帖子」，纯属撞词。
    */
   let docCorpus = '';
   try {
-    const docDir = join(SKILL, 'qa', '资料');
-    for (const f of readdirSync(docDir)) {
-      if (!f.endsWith('.md')) continue;
-      docCorpus += await readFile(join(docDir, f), 'utf8');
+    const corpusDirs = [join(SKILL, 'qa', '资料'), join(SKILL, 'references')];
+    for (const dir of corpusDirs) {
+      let names = [];
+      try {
+        names = readdirSync(dir, { recursive: true });
+      } catch {
+        continue;
+      }
+      for (const f of names) {
+        if (!String(f).endsWith('.md')) continue;
+        try {
+          docCorpus += await readFile(join(dir, String(f)), 'utf8');
+        } catch {
+          /* 单个文件读失败不影响整体判断 */
+        }
+      }
     }
   } catch {
     docCorpus = '';

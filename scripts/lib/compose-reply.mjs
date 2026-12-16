@@ -100,7 +100,7 @@ function systemPrompt(config) {
  */
 export function stripLeadingMention(t) {
   let s = String(t ?? '');
-  // 用户名可能含中文/emoji/括号（如「哲学家尼采（杯哲）」），所以不按 \w 限定字符集，
+// 用户名可能含中文/emoji/括号（如「某玩家（杯哲）」），所以不按 \w 限定字符集，
   // 只要求「@ 开头 + 后面到空白之前的一串」。连续多个一并剥掉。
   const re = /^[\s\u3000]*(?:[@＠][^@＠\s\u3000]{1,24}[\s\u3000]*)+/u;
   let guard = 0;

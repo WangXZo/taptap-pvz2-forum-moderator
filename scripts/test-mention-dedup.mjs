@@ -44,7 +44,7 @@ t('只有 @名字 → 空', eq(stripLeadingMention('@狐玖儿'), ''));
 t('只有重复 @名字 → 空', eq(stripLeadingMention('@狐玖儿 @狐玖儿'), ''));
 
 console.log('\n== stripLeadingMention：特殊用户名 ==');
-t('带括号的名字', eq(stripLeadingMention('@哲学家尼采（杯哲） 这帖有意思'), '这帖有意思'));
+t('带括号的名字', eq(stripLeadingMention('@某玩家（杯哲） 这帖有意思'), '这帖有意思'));
 t('emoji 名字', eq(stripLeadingMention('@👿👿👿👿 闹麻了'), '闹麻了'));
 t('带点号的名字', eq(stripLeadingMention('@文歌♫ 说得对'), '说得对'));
 t('下划线数字名', eq(stripLeadingMention('@User441460584 你好'), '你好'));

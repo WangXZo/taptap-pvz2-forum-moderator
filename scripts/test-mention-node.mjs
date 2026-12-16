@@ -75,10 +75,10 @@ console.log('\n== 与表情共存 ==');
 
 console.log('\n== 名字含特殊字符 ==');
 {
-  const r = buildContentsWithMentions('@哲学家尼采（杯哲） 说得好', [{ id: '395809907', name: '哲学家尼采（杯哲）' }]);
+  const r = buildContentsWithMentions('@某玩家（杯哲） 说得好', [{ id: '395809907', name: '某玩家（杯哲）' }]);
   const c = kids(r.json);
   t('生成 mention 节点', c.some((x) => x.type === 'mention'), JSON.stringify(c));
-  t('info.name 完整', c.find((x) => x.type === 'mention')?.info?.name === '哲学家尼采（杯哲）');
+  t('info.name 完整', c.find((x) => x.type === 'mention')?.info?.name === '某玩家（杯哲）');
 }
 {
   // 长名字优先匹配，避免「张三」吃掉「张三丰」
