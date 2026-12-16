@@ -19,7 +19,7 @@
 //   node scripts/publish-repo.mjs --repo <dir> --files a.mjs,b.mjs   # 只同步指定文件
 
 import { readFile, writeFile, copyFile, mkdir, readdir, rm, stat } from 'node:fs/promises';
-import { readdirSync } from 'node:fs';
+import { readdirSync, existsSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -82,6 +82,7 @@ const DEFAULT_FILES = [
   'scripts/lib/digest-catchup.mjs',
   'scripts/lib/official-docs.mjs',
   'scripts/lib/review-window.mjs',
+  'scripts/probe-dom.mjs',
   'scripts/test-review-window.mjs',
   'scripts/test-official-docs.mjs',
   'scripts/test-digest-catchup.mjs',
@@ -1210,7 +1211,23 @@ async function main() {
   console.log('\n✓ 发布产物依赖完整（已发布文件的本地 import 都在清单里）');
 
   // 体检②：发布目录里不能有真值
-  const runCfg = JSON.parse(await readFile(join(SKILL, 'scripts/config.json'), 'utf8'));
+  //
+  // ★ 2026-12-16：**没有真实 config.json 时退回 example，别崩**。
+  //   本脚本也被 CI 在**发布产物里**以 `--check` 跑（产物只有 config.example.json），
+  //   原来这里硬读 config.json → ENOENT → privacy job 一路红。
+  //   退回 example 后：结构检查照做，真值扫描只剩 example 里的占位串（本来就该空转），
+  //   所以会打印一行提示，别让"扫了 1 个串"看起来像真的体检过了。
+  const runCfgPath = join(SKILL, 'scripts/config.json');
+  const runCfgIsReal = existsSync(runCfgPath);
+  const runCfg = JSON.parse(
+    await readFile(runCfgIsReal ? runCfgPath : join(SKILL, 'scripts/config.example.json'), 'utf8')
+  );
+  if (!runCfgIsReal) {
+    console.log(
+      '\n⚠️ 没有真实 `scripts/config.json`（发布产物 / CI 环境）→ 真值体检降级：' +
+        '只能扫示例配置里的占位串，**真实 uid / 昵称扫不到**。严格体检请在 live 跑。'
+    );
+  }
   const realCodes = await collectRealCodes();
 
   /**

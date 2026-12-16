@@ -15,6 +15,16 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parseEntryFile } from './lib/qa-entry.mjs';
 
+/**
+ * 公开的官方活动联系方式（**不是玩家隐私**，2026-12-16 大哥确认）
+ *
+ * 例：官方活动「跟着戴夫学画画」的报名 QQ —— 公告里就是写给全体玩家看的，
+ * 脱敏会让玩家没法报名。这类号码在隐私检测前剥掉。
+ *
+ * ⚠️ 只放**官方公告里公开印出来**的号码；玩家个人 QQ / 群号一律照样拦。
+ */
+const PUBLIC_CONTACTS = ['2025482396'];
+
 const argv = process.argv.slice(2);
 const i = argv.indexOf('--dir');
 const DIR = resolve(i >= 0 && argv[i + 1] ? argv[i + 1] : 'qa/entries');
@@ -94,7 +104,15 @@ for (const f of files) {
   // ⚠️ 先剥掉**公开服务联系方式** —— 「客服QQ：4008932088」「客服电话 400-xxx-xxxx」
   //    是给玩家的公开指引，不是玩家隐私，误报会让 CI 拦下正确内容。
   const publicContact = /(客服|官方|公众号|企业微信|客服电话|服务热线|官方电话)\s*(QQ|qq|群|电话|号码)?\s*[:：]?\s*[A-Za-z0-9-]{5,}/g;
-  const cleaned = raw.replace(publicContact, '客服联系方式');
+  let cleaned = raw.replace(publicContact, '客服联系方式');
+  // ★ 2026-12-16（大哥）：**官方活动报名号**也是公开信息 ——
+  //   例：「需要您添加QQ：<号码>完成报名哦~」是官方活动公告里写给全体玩家看的，
+  //   不属于玩家隐私，脱敏反而会让玩家报不了名。
+  //   这类号码没有「客服/官方」前缀（原句是「添加QQ：」），上面那条正则抓不到，
+  //   所以按**号码本身**列出来、检测前剥掉。
+  for (const c of PUBLIC_CONTACTS) {
+    if (cleaned.includes(c)) cleaned = cleaned.split(c).join('官方活动联系方式');
+  }
   const priv = [
     [/\b1[3-9]\d{9}\b/, '手机号'],
     [/[\w.+-]+@[\w-]+\.[\w.]{2,}/, '邮箱'],

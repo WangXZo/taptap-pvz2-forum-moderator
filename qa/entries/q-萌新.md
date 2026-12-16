@@ -1,7 +1,7 @@
 ---
 id: q-萌新
 question: 萌新
-keywords: []
+keywords: [萌新, 氪金, 充钱, 免广告卡, 值不值得, 有没有必要, 零氪]
 version: 通用
 confidence: 65
 updated: 2026-12-12

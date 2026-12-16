@@ -25,6 +25,12 @@ jobs:
           node-version: '22'
       - name: 装依赖
         run: npm ci || npm install
+      # ★ 2026-12-16：仓库**故意不带真实** `scripts/config.json`（含凭据，只发 config.example.json），
+      #   但有一批测试要读它来校验「配置与 schema 不脱节」这类前提 →
+      #   产物里直接 ENOENT，CI 一路红。
+      #   在 CI 里用 example 顶上是正确的：CI 本来就没有真实凭据，这些断言要的是**结构**不是值。
+      - name: 准备测试配置（用 example 顶上）
+        run: cp scripts/config.example.json scripts/config.json
       - name: 跑全部测试
         run: npm test
 

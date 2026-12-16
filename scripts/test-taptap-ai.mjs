@@ -136,7 +136,9 @@ console.log('\n== 5. postSse 流式解析（假 fetch）==');
   });
   try {
     const client = await import(new URL('../../taptap-ai/scripts/client.mjs', import.meta.url).href).catch(() => null);
-    t('找得到 work/taptap-ai 镜像', Boolean(client));
+    // ★ 2026-12-16：兄弟 skill 不存在时不算失败（发布产物 / CI 里本来就没有）
+    if (!client) console.log('  （跳过：兄弟 skill `taptap-ai` 不在当前目录层级）');
+    else t('找得到 work/taptap-ai 镜像', true);
     if (client) {
       const auth = { session: 's', xsrf: 'x', userId: 'u', appUuid: 'a' };
       const r = await client.postSse({ auth, path: '/sight/search/v1/conversation', form: { question: 'q' } });
@@ -216,14 +218,27 @@ console.log('\n== 6. 生产接线（静态锁）==');
 // ── 7. 🔴 限频归调用方：skill 本体与适配层都不许有限流 ──────────
 console.log('\n== 7. 限频只在调用方（skill 本体不限制）==');
 {
-  const clientSrc = readFileSync(new URL('../../taptap-ai/scripts/client.mjs', import.meta.url), 'utf8');
+  // ★ 2026-12-16：**兄弟 skill 不在时跳过这一组**。
+  //   这里要检查的是另一个 skill（`taptap-ai`）的源码，路径是 `../../taptap-ai/`。
+  //   本仓库是**发布产物**，别人 clone 下来 / CI 跑的时候根本没有那个目录
+  //   → 原来直接 readFileSync 会 ENOENT 把整套测试带崩（CI 一直红）。 
+  //   「跨仓库的纪律检查」只在同工作区开发环境才有意义，缺目录就跳过，不算失败。
+  let clientSrc = '';
+  try {
+    clientSrc = readFileSync(new URL('../../taptap-ai/scripts/client.mjs', import.meta.url), 'utf8');
+  } catch {
+    clientSrc = '';
+  }
+  if (!clientSrc) console.log('  （跳过：兄弟 skill `taptap-ai` 不在当前目录层级 —— 这组检查只在本工作区开发时生效）');
   // 去掉注释再看，避免「说明文字里提到 rateLimit」误判
   const code = (s) => s.replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
   const clientCode = code(clientSrc);
-  t('🔴 taptap-ai 本体无 rateLimit', !/rateLimit|rate_limit/i.test(clientCode));
-  t('🔴 taptap-ai 本体无 quota/配额计数', !/quota|配额|maxPerRound/i.test(clientCode));
-  t('🔴 taptap-ai 本体无最小间隔', !/minInterval|minGapMs|sleep\(/i.test(clientCode));
-  t('ask 只有 timeout（超时不是限流）', /timeoutMs/.test(clientCode));
+  if (clientSrc) {
+    t('🔴 taptap-ai 本体无 rateLimit', !/rateLimit|rate_limit/i.test(clientCode));
+    t('🔴 taptap-ai 本体无 quota/配额计数', !/quota|配额|maxPerRound/i.test(clientCode));
+    t('🔴 taptap-ai 本体无最小间隔', !/minInterval|minGapMs|sleep\(/i.test(clientCode));
+    t('ask 只有 timeout（超时不是限流）', /timeoutMs/.test(clientCode));
+  }
 
   const adapterSrc = readFileSync(new URL('./lib/taptap-ai.mjs', import.meta.url), 'utf8');
   const adapterCode = code(adapterSrc);
