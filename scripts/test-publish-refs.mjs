@@ -75,7 +75,12 @@ const OTHER_REPO_SCRIPTS = new Set([
 ]);
 
 /** 占位示例（不是真引用） */
-const PLACEHOLDER_SCRIPTS = new Set(['scripts/test-xxx.mjs']);
+const PLACEHOLDER_SCRIPTS = new Set([
+  'scripts/test-xxx.mjs',
+  // ★ 2026-12-16：本机临时探针（`.gitignore` 的 `probe-*.mjs` 明确排除，见 references/admin.md）。
+  //   references 里教维护者在本机跑它是对的，但仓库里本来就不该有 —— 不是断链。
+  'scripts/probe-dom.mjs',
+]);
 
 let pass = 0;
 const fails = [];

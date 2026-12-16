@@ -15,8 +15,9 @@ function t(name, cond, extra = '') {
 
 const entry = resolveImageEntry();
 if (!entry) {
-  console.error('✗ 找不到 image-recognition-ai-ocr 识图 skill');
-  process.exit(1);
+  // ★ 2026-12-16：独立仓库的 skill，产物 / CI 里没有 → 跳过，不算失败
+  console.log('（跳过：未安装独立 skill image-recognition-ai-ocr）');
+  process.exit(0);
 }
 const pkg = await import(pathToFileURL(entry).href);
 const { ocrImage, ocrImages, ocrHealth } = pkg;

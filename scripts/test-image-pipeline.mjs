@@ -17,11 +17,12 @@ function t(name, cond, extra = '') {
 }
 
 const entry = resolveImageEntry();
-t('找到识图 skill 入口', Boolean(entry), String(entry || ''));
 if (!entry) {
-  console.log('\n结果：0 通过 / 1 失败（识图 skill 缺失）');
-  process.exit(1);
+  // ★ 2026-12-16：识图 skill 是独立仓库，产物 / CI 里不会装 → 跳过，不算失败
+  console.log('（跳过：未安装独立 skill image-recognition-ai-ocr）');
+  process.exit(0);
 }
+t('找到识图 skill 入口', true);
 const pkg = await import(pathToFileURL(entry).href);
 
 const img = { ref: 'img1', url: 'https://img2-tc.tapimg.com/x.jpg', base64: 'A'.repeat(200), format: 'jpg', bytes: 200 };

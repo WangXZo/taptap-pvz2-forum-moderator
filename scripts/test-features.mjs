@@ -17,8 +17,10 @@ function t(name, cond, extra = '') {
 
 const entry = resolveImageEntry();
 if (!entry) {
-  console.error('✗ 找不到 image-recognition-ai-ocr 识图 skill');
-  process.exit(1);
+  // ★ 2026-12-16：识图 skill 是**独立仓库**（`image-recognition-ai-ocr`），
+  //   发布产物 / CI 里不会装它。缺了不算失败，只跳过依赖它的断言。
+  console.log('（跳过：未安装独立 skill image-recognition-ai-ocr —— 本文件只验证两侧契约，缺一侧就没得比）');
+  process.exit(0);
 }
 const pkg = await import(pathToFileURL(entry).href);
 const { matchImage, matchImages, loadMaterials, formatMaterials } = pkg;

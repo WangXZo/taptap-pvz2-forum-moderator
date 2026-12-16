@@ -48,7 +48,9 @@ function fakeRecognize({ textOut = '获得奖励：紫手套碎片×15、钻石�
 console.log('\n== 识图 skill 可发现 ==');
 {
   const entry = resolveImageEntry();
-  t('找到 image-recognition-ai-ocr 入口', Boolean(entry), String(entry || '（未装，属正常降级）'));
+  // ★ 2026-12-16：识图 skill 是独立仓库，产物 / CI 里不会装 → 缺了跳过，不判失败
+  if (entry) t('找到 image-recognition-ai-ocr 入口', true);
+  else console.log('  （跳过：未安装独立 skill image-recognition-ai-ocr）');
 }
 
 console.log('\n== extractImages（footer_images schema）==');

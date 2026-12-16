@@ -82,7 +82,6 @@ const DEFAULT_FILES = [
   'scripts/lib/digest-catchup.mjs',
   'scripts/lib/official-docs.mjs',
   'scripts/lib/review-window.mjs',
-  'scripts/probe-dom.mjs',
   'scripts/test-review-window.mjs',
   'scripts/test-official-docs.mjs',
   'scripts/test-digest-catchup.mjs',
