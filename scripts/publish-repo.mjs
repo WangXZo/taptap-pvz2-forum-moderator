@@ -64,6 +64,7 @@ const DEFAULT_FILES = [
   '.gitattributes',
   'package.json',
   'assets/qa-library.example.md',
+  '重启.ps1',
   'scripts/run-watch.cmd',
   'scripts/schedule.ps1',
   'scripts/api-write.mjs',
@@ -502,6 +503,17 @@ const PUBLIC_ALIASES = ['大肥鱼', '肥鱼', '鱼八股', '吃白米饭的'];
  * 所以这份名单只做「不扫描」，不做「脱敏」。
  */
 const PUBLIC_ACCOUNTS = ['拓维游戏'];
+
+/**
+ * 2026-12-18：与通用词撞车的玩家昵称 —— **字段照常遮**，但不拿去扫全库。
+ *
+ * 这两个名字都真实出现在答疑库的 `author:` 里（会被 maskQa 正常遮罩），
+ * 但同时又是普通词汇，若当敏感串扫全仓库会误报：
+ *   · 「空闲」     —— docs/install.md 的「磁盘 ≥ 2 GB 空闲」
+ *   · 「我的世界」 —— 另一条答疑正文里的游戏名（Minecraft）
+ * 误报会拦住整个发布。所以把它们排除出「全库敏感串」，字段行仍然遮。
+ */
+const COMMON_WORD_NICKNAMES = ['空闲', '我的世界'];
 
 /**
  * 路径占位符（★ 2026-12-10 大哥：「代码里不要拿占位符当路径值，要赋给变量，变量名一看就懂」）
@@ -1269,7 +1281,8 @@ async function main() {
   } catch {
     docCorpus = '';
   }
-  const universalNames = qaNames.filter((n) => n && docCorpus.includes(n));
+  const isCommonWord = (n) => docCorpus.includes(n) || COMMON_WORD_NICKNAMES.includes(n);
+  const universalNames = qaNames.filter((n) => n && isCommonWord(n));
   if (universalNames.length) {
     console.log(`\n· 通用词昵称不入扫描名单（仍遮字段）：${universalNames.join('、')}`);
   }
@@ -1280,7 +1293,7 @@ async function main() {
     ...(runCfg.teamUserIds || []),
     ...realCodes, // 真实好友码（玩家个人数据，用户 2026-10-30）
     // 答疑库里「摘自」的玩家昵称（脱敏时抽出来的）—— 官方号昵称不算个人隐私，排除
-    ...qaNames.filter((n) => !PUBLIC_ACCOUNTS.includes(n) && !docCorpus.includes(n)),
+    ...qaNames.filter((n) => !PUBLIC_ACCOUNTS.includes(n) && !isCommonWord(n)),
   ].filter(Boolean);
   const hits = await scanPersonal(REPO, secrets);
   if (hits.length) {
