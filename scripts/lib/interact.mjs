@@ -265,6 +265,40 @@ export function latestReplyState(flat, { config = {}, teamIds = [], isOurs = nul
   };
 }
 
+/**
+ * 某条评论下面，是否已经有「我们这边」的回复了（统一三道判据 · 或关系）
+ *
+ * ★ 2026-12-18 大哥定：喊话通道的去重不能只看 `summon_reply` 事件 ——
+ *   要用跟 `isOurComment` / 互动通道同一套「三道判据」：
+ *     ① 签名（含队友签名）      ← isOurComment → isOurReplyText
+ *     ② 作者 user_id 在名单里   ← isOurComment → teamUserIdsOf(config)（myUserId + teamUserIds）
+ *     ③ 数据库记录 sentCommentId ← 调用方传进来的 ourCommentIds
+ *   任一命中 → 这条评论已经有人回过了 → 喊话通道不该再回。
+ *
+ * 实例：帖 882704424747666107，某玩家 408580161 喊了「大肥鱼」；
+ *   手动回复 408616022 带签名（+ 入库 interact_reply.sentCommentId），
+ *   但喊话通道当时只查 `summon_reply` 事件 → 漏判 → 10:45 又回了一条。
+ *
+ * @param {Array<{c:object,parentId:string|null}>} flat 摊平的评论（一级 + 子回复）
+ * @param {string} parentCommentId 被喊的那条评论 id
+ * @param {{config?:object, teamIds?:string[], ourCommentIds?:Set<string>|string[]|null}} [o]
+ * @returns {boolean}
+ */
+export function hasOurReplyUnder(flat, parentCommentId, { config = {}, teamIds = [], ourCommentIds = null } = {}) {
+  const pid = String(parentCommentId || '');
+  if (!pid) return false;
+  const ids = ourCommentIds instanceof Set ? ourCommentIds : new Set([...(ourCommentIds || [])].map(String));
+  for (const x of flat || []) {
+    const c = x?.c;
+    if (!c) continue;
+    if (String(x?.parentId || '') !== pid) continue;
+    const cid = String(c.id_str || c.comment_id || '');
+    if (cid && ids.has(cid)) return true; // ③ 数据库记录（sentCommentId）
+    if (isOurComment(c, { config, teamIds })) return true; // ① 签名(含队友签名) ② 作者 id
+  }
+  return false;
+}
+
 // ---------- 4. 降概率（同帖 × 同玩家分别累计） ----------
 
 /**

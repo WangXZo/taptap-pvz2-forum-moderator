@@ -515,7 +515,7 @@ output/ 留档：35 个文件，5 个关键文件 hash 全一致
 | `scripts/lib/summarize.mjs` | 新增 `isUsefulAnswer`（沉淀与夸奖共用的门槛） |
 | `scripts/lib/emoji.mjs` | 新增作用域版（`setCaretIn` / `readEmojisIn` 等） |
 | `scripts/collect.mjs` | 新增 3b 阶段（夸奖发送）+ `praisedComments` 去重 |
-| `scripts/config.json` | `myUserId=6357264`、`dryRun=false`、新增 `praise` 配置块 |
+| `scripts/config.json` | `myUserId=63****64`、`dryRun=false`、新增 `praise` 配置块 |
 | `scripts/lib/qa.mjs` | 兑换码帖判定（多行 + 含字母长串） |
 
 ### 15.2 一个潜伏很久的 bug（最关键）
@@ -580,7 +580,7 @@ svg.tap-editor-toolbar-item__icon
 ### 15.7 持续执行
 
 - `config.reply.dryRun` 改为 `false`
-- `myUserId` 填入 `6357264`
+- `myUserId` 填入 `63****64`
 - 守护进程已起：`node scripts/watch.mjs`（每 600s 一轮，每轮 8 条，回复开启）
   > 📌 **历史快照**（记录 2026-10-28 当时状态）：那时是「每轮批量 8 条」。
   > 现已改为**队列模式：2 分钟检查 + 逐条处理、优先新到旧、不打断当前**，不再有「每轮 N 条」。
@@ -1431,10 +1431,10 @@ docs/方案.md · docs/github-survey.md
 
 | 位置 | 原内容 | 处理 |
 |---|---|---|
-| `scripts/config.json` | `"myUserId": "6357264"`（真实 TapTap ID） | **清空**，改用 `__note` 指引跑 `whoami.mjs` 自己填 |
+| `scripts/config.json` | `"myUserId": "63****64"`（真实 TapTap ID） | **清空**，改用 `__note` 指引跑 `whoami.mjs` 自己填 |
 | `qa/答疑库.md` 17 条 | `- 摘自：枫之****Zo（版主）` | → `- 摘自：版主`（保留角色，去掉昵称） |
 | `qa/归档/坏条目` 9 条 | 同上 | 同上 |
-| `scripts/test-summarize.mjs` | `const ME = '6357264'` | → `'99999'`（假 ID，加注释说明） |
+| `scripts/test-summarize.mjs` | `const ME = '63****64'` | → `'99999'`（假 ID，加注释说明） |
 | 测试/文档 6 处 | 作者名 `枫之****Zo` | → `版主` |
 | 答疑库正文 1 处 | 「依******梦补充过」 | → 「社区玩家补充过」 |
 | 归档正文 2 处 | 「依******梦 说得又准又细…」 | → 「某玩家 说得又准又细…」 |
@@ -1500,7 +1500,7 @@ force push 已生效：37a12a7 → 2e109b9
 枫之****Zo   →  枫之****Zo（版主）
 依******梦    →  依******梦
 123          →  1******3（答疑智多星）
-6357264      →  63****64
+63****64      →  63****64
 4561605471   →  45****71
 ```
 

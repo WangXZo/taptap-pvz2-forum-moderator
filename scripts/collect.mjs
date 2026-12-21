@@ -25,7 +25,7 @@ import { LIMITS } from './lib/limits.mjs';
 import { isOurComment, isSummonText, teamUserIdsOf, commentText } from './lib/signature.mjs';
 import { assertKind } from './lib/summon.mjs';
 import { sendSummonReply } from './lib/summon-send.mjs';
-import { pickInteractions, decideInteraction, replyTargetFor, playerKey } from './lib/interact.mjs';
+import { pickInteractions, decideInteraction, replyTargetFor, playerKey, hasOurReplyUnder } from './lib/interact.mjs';
 import { sendInteractReply } from './lib/interact-send.mjs';
 import { loadQaLibrary, loadQaLibraryCached, looksLikeQuestion, looksLikeShare, looksLikeEmotion } from './lib/qa.mjs';
 import { makeLibLookup } from './lib/lib-lookup.mjs';
@@ -1582,9 +1582,25 @@ export async function runOnce({
         // 只靠它会出现「同一条回复被反复回」（2026-11-10 事故）。
         const repliedByEvent = (kind, commentId) =>
           hasDoneEvent(postDb, id, kind, { key: 'commentId', value: commentId });
+        // ★ 2026-12-18（大哥）：幂等门统一三道判据（或关系）——
+        //   ① 签名（含队友签名） ② 作者 id（myUserId/teamUserIds） ③ 数据库 sentCommentId。
+        //   不能只看 summon_reply 事件：手动回复、互动续聊、队友回复过，喊话通道都不知道 → 会重复回。
+        const ourSideReplyIds = new Set([
+          ...(postDb ? ourSentCommentIds(postDb, id) : []),
+          ...flat
+            .filter((x) => isOurComment(x.c, { config, teamIds: TEAM_IDS }))
+            .map((x) => String(x.c?.id_str || '')),
+        ].filter(Boolean));
         post.summonCandidates = summonOn
           ? pickSummons(flat, { config, teamIds: TEAM_IDS, prev, context: ctx }).filter(
-              (x) => !repliedByEvent('summon_reply', x.commentId)
+              (x) =>
+                !repliedByEvent('summon_reply', x.commentId) &&
+                !repliedByEvent('interact_reply', x.commentId) &&
+                !hasOurReplyUnder(flat, x.commentId, {
+                  config,
+                  teamIds: TEAM_IDS,
+                  ourCommentIds: ourSideReplyIds,
+                })
             )
           : [];
         // 互动续聊候选（用户 2026-11-05）：**@你 / 回复你 / 喊你** → 可以继续互动；

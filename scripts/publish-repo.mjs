@@ -94,6 +94,8 @@ const DEFAULT_FILES = [
   'scripts/mod-task.mjs',
   'scripts/mod-watch.mjs',
   'scripts/post-admin.mjs',
+  'scripts/probe-moment.mjs', // 2026-12-21 转正：只读拉帖详情+全量评论（.gitignore 已放行）
+  'scripts/check-repo-clean.mjs', // 2026-12-21 通用仓库发布前脱敏扫描（只读）
   // ★ 2026-12-10：**移除** `'scripts/probe-dom.mjs'` —— 它与 `.gitignore` 的 `probe-*.mjs` 冲突：
 //   白名单把它复制进产物，但 git 不跟踪它 → 产物里多一个推不上去的脏文件（实测 583 vs 582）。
 //   本机临时探针**不该发布**（见下方 findUnlisted 的同款豁免注释），所以从白名单删掉。
@@ -134,6 +136,7 @@ const DEFAULT_FILES = [
   'scripts/test-question.mjs',
   'scripts/test-summarize.mjs',
   'scripts/test-summon.mjs',
+  'scripts/test-summon-dedupe.mjs',
   'scripts/test-thread-context.mjs',
   'scripts/test-variants.mjs',
   'scripts/test-watch-queue.mjs',
@@ -527,10 +530,11 @@ const PH_DRIVE = '<盘符>'; // 盘符段（<盘符>:\work\...）
 const PH_MODEL_DIR = '<你的模型目录>'; // 重排模型目录
 const PH_LOCAL_PATH = '<你的本机路径>'; // 其它本机路径
 
-/** 生成脱敏后的 config.json */
+/** 生成发布用的示例配置（scripts/config.example.json；真实 config.json 不发布） */
 async function buildMaskedConfig() {
   const cfg = JSON.parse(await readFile(join(SKILL, 'scripts/config.json'), 'utf8'));
-  if (cfg.myUserId) cfg.myUserId = maskValue(cfg.myUserId);
+  // 示例配置必须留空让使用者填自己的；不要把脱敏后的半截 ID 当模板发出去
+  cfg.myUserId = '';
   if (cfg.myUserName) delete cfg.myUserName; // 旧版本残留字段（有就删）
   if (cfg.teamUserIds) cfg.teamUserIds = [];
   if (cfg.summon?.aliases?.length) {

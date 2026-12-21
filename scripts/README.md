@@ -36,6 +36,8 @@
 | `install.mjs` | 安装/初始化 |
 | `whoami.mjs` | 当前账号确认 |
 | `waf.mjs` / `probe-dom.mjs` | 反爬 / 页面结构探针 |
+| `probe-moment.mjs` | **只读**：按帖子 id 拉详情 + 全量评论（`<momentId> [--comments]`），用于资料收集/排查 |
+| `check-repo-clean.mjs` | 通用仓库发布前脱敏扫描（`<repoDir>`，只读；动态取系统用户名，无硬编码真实值） |
 
 ## 三、答疑库（qa）相关
 

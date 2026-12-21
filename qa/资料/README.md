@@ -99,6 +99,7 @@ source: https://…               # 可选：出处链接
 | `doc-panini-treasure.md` | 潘妮秘宝刷新节奏、与潘妮小店的区分 |
 | `doc-activity-rules.md` | 活动通用规则：三阶段（爆料/公告/进行中）、时长规律 |
 | `doc-account-recovery.md` | 账号 / 存档丢失自查流程 + 官方客服 QQ |
+| `doc-world-order.md` | 世界解锁 / 开荒顺序（社区推荐）：优先未来、恐龙、海盗、复兴、黑暗；开荒四杰、哪些世界建议晚开 |
 | `doc-glossary-plants.md` | 植物缩写（大哥/原大/电大/原葵/军炮/塔黄/猴子/菜问/宇宙系…） |
 | `doc-glossary-phrases.md` | 操作口诀（甜甜魔甘甘、魔甘=后三步） |
 | `doc-glossary-items.md` | 局内道具 · 挂件 · 碎片 · 装扮（超装/伴生皮）· 神器（豆藤=魔豆神器） |

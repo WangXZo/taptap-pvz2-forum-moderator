@@ -29,6 +29,8 @@ __pycache__/
 
 # 本机临时探针（手工连 CLI / 抓数据用的脚本，不进仓库）
 probe-*.mjs
+# 例外：probe-moment 已转正为通用只读运维工具（2026-12-21），随 skill 发布
+!scripts/probe-moment.mjs
 _qc_*.mjs
 # 一次性答疑库审计探针（2026-11 排查用，已用完；留着供本地复查，但不发布）
 q_audit_*.mjs
