@@ -15,7 +15,7 @@ split: true
   - 来源: https://www.taptap.cn/moment/883711501611827945
 - [65%] 就是抽2阶仙人掌的时候
   - 来源: https://www.taptap.cn/moment/883711501611827945
-- [65%] 你先要花原价把它买下。
+- [70%] 你先要花原价把它买下。
   - 来源: https://www.taptap.cn/moment/877097936226355621
   - 来源: https://www.taptap.cn/moment/882787859042406212
 - [65%] 等到当天结束24点之后，他会按几折拼团返回钻石。
